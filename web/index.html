@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Trickcal Chibi Go! · Spine Hub & Interactive Playground</title>
+    
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Quicksand:wght@600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🧁</text></svg>">
+    
+    <!-- Spine 4.1 Player Styles -->
+    <link rel="stylesheet" href="css/spine-player.css">
+    
+    <!-- App Design System & Styles -->
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/playground.css">
+    
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+</head>
+<body>
+
+    <!-- ── App Header ── -->
+    <header class="app-header">
+        <div class="header-container">
+            <div class="brand-section" onclick="window.App && window.App.switchTab('roster')">
+                <div class="brand-icon">🧁</div>
+                <div class="brand-title">
+                    Trickcal Chibi Go!
+                    <span class="brand-badge">SPINE 4.1</span>
+                </div>
+            </div>
+
+            <!-- Navigation Tabs -->
+            <nav class="nav-tabs">
+                <button class="nav-tab active" data-tab="roster">
+                    <i data-lucide="grid"></i>
+                    <span>Chibi Roster</span>
+                    <span class="tab-badge" id="roster-badge">131</span>
+                </button>
+                <button class="nav-tab" data-tab="viewer">
+                    <i data-lucide="scan-eye"></i>
+                    <span>Model Inspector</span>
+                </button>
+                <button class="nav-tab" data-tab="playground">
+                    <i data-lucide="gamepad-2"></i>
+                    <span>Mouse Playground</span>
+                    <span class="tab-badge" style="background:var(--primary);">LIVE</span>
+                </button>
+            </nav>
+
+            <!-- Header Quick Actions -->
+            <div class="header-actions">
+                <button class="btn-action" onclick="window.App && window.App.syncDownloadStatus()" title="Refresh Roster">
+                    <i data-lucide="refresh-cw"></i>
+                </button>
+                <button class="btn-action btn-primary" onclick="window.App && window.App.switchTab('playground')">
+                    <i data-lucide="play"></i>
+                    <span>Playground</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- ── Main Workspace Content ── -->
+    <main class="main-wrapper">
+
+        <!-- ══════════════ TAB 1: CHIBI ROSTER ══════════════ -->
+        <section class="tab-content active" id="tab-roster">
+            <!-- Search & Filters Control Bar -->
+            <div class="controls-bar">
+                <div class="search-row">
+                    <div class="search-input-wrapper">
+                        <i data-lucide="search" class="search-icon"></i>
+                        <input type="text" id="search-input" class="search-input" placeholder="Search Chibi name, class, race, damage..." autocomplete="off">
+                    </div>
+
+                    <!-- Rarity Filter -->
+                    <div class="filter-group">
+                        <button class="filter-btn active" data-filter-rarity="ALL">All</button>
+                        <button class="filter-btn r-ssr" data-filter-rarity="SSR">SSR</button>
+                        <button class="filter-btn r-sr" data-filter-rarity="SR">SR</button>
+                        <button class="filter-btn r-r" data-filter-rarity="R">R</button>
+                    </div>
+
+                    <!-- Personality / Element Filter -->
+                    <div class="filter-group">
+                        <button class="filter-btn active" data-filter-personality="ALL">All Elements</button>
+                        <button class="filter-btn" data-filter-personality="Composed">Composed</button>
+                        <button class="filter-btn" data-filter-personality="Gloomy">Gloomy</button>
+                        <button class="filter-btn" data-filter-personality="Vivacious">Vivacious</button>
+                        <button class="filter-btn" data-filter-personality="Mad">Mad</button>
+                        <button class="filter-btn" data-filter-personality="Pure">Pure</button>
+                        <button class="filter-btn" data-filter-personality="Cool">Cool</button>
+                        <button class="filter-btn" data-filter-personality="Jolly">Jolly</button>
+                    </div>
+                </div>
+
+                <div class="roster-summary">
+                    <div id="roster-count" class="roster-count">Loading characters...</div>
+                    <div style="font-size:0.8rem; color:var(--text-dim);">
+                        💡 Tip: Click <strong>"Inspect"</strong> to view full Spine 4.1 skins or <strong>"Play"</strong> to spawn in the physics sandbox!
+                    </div>
+                </div>
+            </div>
+
+            <!-- Character Grid -->
+            <div class="character-grid" id="character-grid">
+                <!-- Dynamically populated by app.js -->
+            </div>
+        </section>
+
+
+        <!-- ══════════════ TAB 2: SPINE 4.1 MODEL VIEWER ══════════════ -->
+        <section class="tab-content" id="tab-viewer">
+            <div class="viewer-layout">
+                <!-- Left Sidebar Controls -->
+                <aside class="viewer-sidebar">
+                    <div class="viewer-char-profile">
+                        <img id="viewer-avatar-img" class="viewer-avatar" src="" alt="Avatar">
+                        <div class="viewer-char-info">
+                            <h3 id="viewer-char-name">Character Name</h3>
+                            <span id="viewer-char-rarity" class="badge-rarity ssr" style="margin-top:4px; display:inline-block;">SSR</span>
+                        </div>
+                    </div>
+
+                    <!-- Skin Selector -->
+                    <div class="control-group">
+                        <span class="control-label">Costumes & Skins</span>
+                        <div class="skin-chips" id="viewer-skin-chips">
+                            <!-- Populated dynamically -->
+                        </div>
+                    </div>
+
+                    <!-- Animation Selector -->
+                    <div class="control-group">
+                        <span class="control-label">Animation Clip</span>
+                        <select id="viewer-anim-select" class="select-box">
+                            <option value="Idle_1">Idle_1</option>
+                        </select>
+                    </div>
+
+                    <!-- Playback Speed -->
+                    <div class="control-group">
+                        <div class="control-label">
+                            <span>Animation Speed</span>
+                            <span id="viewer-speed-value" style="color:var(--primary); font-family:'JetBrains Mono';">1.0x</span>
+                        </div>
+                        <div class="slider-row">
+                            <input type="range" id="viewer-speed-slider" class="slider-control" min="0.2" max="2.0" step="0.1" value="1.0">
+                        </div>
+                    </div>
+
+                    <!-- Controls Grid -->
+                    <div class="action-buttons-grid">
+                        <button class="btn-action" id="btn-play-pause">
+                            <i data-lucide="pause"></i> Pause
+                        </button>
+                        <button class="btn-action" id="btn-reset-cam">
+                            <i data-lucide="focus"></i> Reset Cam
+                        </button>
+                    </div>
+
+                    <div style="display:flex; flex-direction:column; gap:0.5rem; margin-top:auto;">
+                        <button class="btn-action btn-primary" id="btn-download-png" style="justify-content:center;">
+                            <i data-lucide="camera"></i> Export Snapshot (PNG)
+                        </button>
+                        <button class="btn-action" id="btn-download-char-offline" style="justify-content:center; background:rgba(255,255,255,0.06);">
+                            <i data-lucide="download"></i> Download Model Offline
+                        </button>
+                    </div>
+                </aside>
+
+                <!-- Right Canvas View -->
+                <div class="viewer-canvas-panel">
+                    <div class="viewer-top-toolbar">
+                        <button class="btn-action" onclick="window.App && window.App.spawnInPlayground(window.App.viewer.currentChar)">
+                            <i data-lucide="gamepad-2"></i> Send to Playground
+                        </button>
+                    </div>
+
+                    <!-- Spine Player Render Container -->
+                    <div id="spine-player-container"></div>
+
+                    <div class="canvas-floating-status" id="viewer-status-text">
+                        Ready
+                    </div>
+                </div>
+            </div>
+        </section>
+
+
+        <!-- ══════════════ TAB 3: MOUSE-DRAG PLAYGROUND ══════════════ -->
+        <section class="tab-content" id="tab-playground">
+            <div class="playground-wrapper">
+                
+                <!-- HUD Controls Toolbar -->
+                <div class="playground-hud">
+                    <div class="hud-group">
+                        <button class="hud-btn btn-spawn" id="btn-open-spawner">
+                            <i data-lucide="plus-circle"></i>
+                            <span>Add Chibi</span>
+                        </button>
+                        <button class="hud-btn" id="btn-scatter-chibis" title="Toss everyone into the air!">
+                            <i data-lucide="zap"></i>
+                            <span>Toss All</span>
+                        </button>
+                        <button class="hud-btn" id="btn-reset-positions" title="Stand in line">
+                            <i data-lucide="align-horizontal-distribute-center"></i>
+                            <span>Line Up</span>
+                        </button>
+                        <button class="hud-btn" id="btn-clear-arena" title="Clear all Chibis">
+                            <i data-lucide="trash-2"></i>
+                        </button>
+                    </div>
+
+                    <!-- Environment Themes -->
+                    <div class="hud-group">
+                        <span style="font-size:0.78rem; font-weight:700; color:var(--text-muted); margin-right:4px;">ROOM:</span>
+                        <button class="hud-btn active" data-bg="bakery">🧁 Bakery</button>
+                        <button class="hud-btn" data-bg="forest">🍃 Forest</button>
+                        <button class="hud-btn" data-bg="celestial">🌌 Starry</button>
+                        <button class="hud-btn" data-bg="dorm">🛋️ Dorm</button>
+                    </div>
+                </div>
+
+                <!-- 2.5D Pseudo-3D Sandbox Arena -->
+                <div class="sandbox-arena" id="sandbox-arena">
+                    <!-- 2.5D Perspective Canvas Layer -->
+                    <canvas id="sandbox-25d-canvas"></canvas>
+
+                    <!-- Dynamic Chibi Entities will be injected here with 2.5D Depth -->
+                </div>
+
+                <!-- Interaction Guide Banner -->
+                <div class="playground-guide-banner">
+                    <span class="guide-icon">🎮</span>
+                    <span><strong class="guide-highlight">Hold Left-Click</strong> to Grab & Drag Chibi · <strong class="guide-highlight">Release to Throw</strong> with Momentum · <strong class="guide-highlight">Click</strong> to Poke/Tickle! ⭐</span>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- ── Spawner Modal ── -->
+    <div class="spawner-modal" id="spawner-modal">
+        <div class="spawner-dialog">
+            <div class="spawner-header">
+                <h3><i data-lucide="sparkles" style="color:var(--primary);"></i> Summon Chibi into Playground</h3>
+                <button class="btn-mini" id="btn-close-spawner"><i data-lucide="x"></i></button>
+            </div>
+            <div class="spawner-body">
+                <div class="search-input-wrapper">
+                    <i data-lucide="search" class="search-icon"></i>
+                    <input type="text" id="spawner-search" class="search-input" placeholder="Search character to summon...">
+                </div>
+                <div class="spawner-grid" id="spawner-grid">
+                    <!-- Cards populated dynamically -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ── Toast Notifications ── -->
+    <div class="toast-container" id="toast-container"></div>
+
+    <!-- ── Scripts ── -->
+    <!-- Spine 4.1 Player Runtime -->
+    <script src="js/spine-player.js"></script>
+    
+    <!-- Indexed Characters Data -->
+    <script src="js/characters_data.js"></script>
+    
+    <!-- Core Modules -->
+    <script src="js/viewer.js"></script>
+    <script src="js/playground.js"></script>
+    <script src="js/app.js"></script>
+</body>
+</html>

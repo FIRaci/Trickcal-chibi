@@ -1,0 +1,69 @@
+{
+  "id": "10061",
+  "name": "Vivi",
+  "rarity": "SSR",
+  "personality": "Other",
+  "race": "Dragons",
+  "role": "Tank",
+  "position": "Front",
+  "damage": "Magic",
+  "server": "Global",
+  "avatar": "downloads/Vivi/avatar.webp",
+  "skins": [
+    {
+      "id": "base",
+      "label": "Base",
+      "atlas": "downloads/Vivi/Vivi.atlas",
+      "skel": "downloads/Vivi/Vivi.skel",
+      "textures": [
+        "downloads/Vivi/Vivi.png"
+      ]
+    },
+    {
+      "id": "ViviSkin1",
+      "label": "Skin 1",
+      "atlas": "downloads/Vivi/ViviSkin1.atlas",
+      "skel": "downloads/Vivi/ViviSkin1.skel",
+      "textures": [
+        "downloads/Vivi/ViviSkin1.png"
+      ]
+    },
+    {
+      "id": "ViviSkin2",
+      "label": "Skin 2",
+      "atlas": "downloads/Vivi/ViviSkin2.atlas",
+      "skel": "downloads/Vivi/ViviSkin2.skel",
+      "textures": [
+        "downloads/Vivi/ViviSkin2.png"
+      ]
+    },
+    {
+      "id": "ViviSkin3",
+      "label": "Skin 3",
+      "atlas": "downloads/Vivi/ViviSkin3.atlas",
+      "skel": "downloads/Vivi/ViviSkin3.skel",
+      "textures": [
+        "downloads/Vivi/ViviSkin3.png"
+      ]
+    },
+    {
+      "id": "ViviSkin4",
+      "label": "Skin 4",
+      "atlas": "downloads/Vivi/ViviSkin4.atlas",
+      "skel": "downloads/Vivi/ViviSkin4.skel",
+      "textures": [
+        "downloads/Vivi/ViviSkin4.png"
+      ]
+    },
+    {
+      "id": "ViviSkin5",
+      "label": "Skin 5",
+      "atlas": "downloads/Vivi/ViviSkin5.atlas",
+      "skel": "downloads/Vivi/ViviSkin5.skel",
+      "textures": [
+        "downloads/Vivi/ViviSkin5.png"
+      ]
+    }
+  ],
+  "download_time": "2026-08-16 20:05:36"
+}

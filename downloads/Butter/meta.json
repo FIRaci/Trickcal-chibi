@@ -1,0 +1,51 @@
+{
+  "id": "10029",
+  "name": "Butter",
+  "rarity": "SSR",
+  "personality": "Vivacious",
+  "race": "Unknown",
+  "role": "Dealer",
+  "position": "Back",
+  "damage": "Physical",
+  "server": "Global",
+  "avatar": "downloads/Butter/avatar.webp",
+  "skins": [
+    {
+      "id": "base",
+      "label": "Base",
+      "atlas": "downloads/Butter/Butter.atlas",
+      "skel": "downloads/Butter/Butter.skel",
+      "textures": [
+        "downloads/Butter/Butter.png"
+      ]
+    },
+    {
+      "id": "ButterSkin1",
+      "label": "Skin 1",
+      "atlas": "downloads/Butter/ButterSkin1.atlas",
+      "skel": "downloads/Butter/ButterSkin1.skel",
+      "textures": [
+        "downloads/Butter/ButterSkin1.png"
+      ]
+    },
+    {
+      "id": "ButterSkin2",
+      "label": "Skin 2",
+      "atlas": "downloads/Butter/ButterSkin2.atlas",
+      "skel": "downloads/Butter/ButterSkin2.skel",
+      "textures": [
+        "downloads/Butter/ButterSkin2.png"
+      ]
+    },
+    {
+      "id": "ButterSkin3",
+      "label": "Skin 3",
+      "atlas": "downloads/Butter/ButterSkin3.atlas",
+      "skel": "downloads/Butter/ButterSkin3.skel",
+      "textures": [
+        "downloads/Butter/ButterSkin3.png"
+      ]
+    }
+  ],
+  "download_time": "2026-08-16 20:05:06"
+}
