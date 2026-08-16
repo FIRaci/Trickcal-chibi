@@ -712,10 +712,7 @@ class ChibiPlayground {
         const chosen = interactive.length > 0 ? interactive[Math.floor(Math.random() * interactive.length)] : (fallback[0] || anims[0] || "Idle_1");
 
         try {
-            entity.currentAnim = chosen;
-            entity.player.setAnimation(chosen, false);
-            entity.player.timeScale = this.speedMultiplier;
-            this.lockHeightViewport(entity.player, chosen);
+            this.setEntityAnimation(entity, chosen, false);
             this.updateStatusBadge(`${chosen} (Interacting)`, "#ff6b9d");
 
             setTimeout(() => {
@@ -776,13 +773,11 @@ class ChibiPlayground {
         try {
             entity.player.setAnimation(animName, loop);
             entity.player.timeScale = this.speedMultiplier;
-            this.lockHeightViewport(entity.player, animName);
+            if (entity.player.paused) {
+                entity.player.play();
+            }
         } catch (e) {
-            try {
-                if (entity.player.animationState) {
-                    entity.player.animationState.setAnimation(0, animName, loop);
-                }
-            } catch (ex) {}
+            console.warn("setEntityAnimation error:", animName, e);
         }
 
         if (this.activeEntity === entity) {
