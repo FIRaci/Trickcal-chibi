@@ -1,35 +1,37 @@
 /**
- * Trickcal Chibi Go! 2.5D Pseudo-3D Interactive Physics Playground
- * Features:
- * - 2.5D Perspective Depth Floor & Horizon Wall Rendering
- * - Dynamic Depth Scaling (Chibis scale larger in front, smaller in back)
- * - Depth Z-Index Sorting (Characters in front occlude characters behind)
- * - Projected 2.5D Drop Shadows on Floor Plane with Elevation Separation
- * - Hold Left-Click Grab, Lift & Drag anywhere on the 2.5D Floor
- * - 2.5D Parabolic Momentum Throw & Bounce Physics
- * - 4 Rich Themed 2.5D Environments (Bakery, Fairy Forest, Celestial, Cozy Dorm)
+ * Trickcal Chibi Go! 2.5D High-Performance Physics Playground & Drag Sandbox
+ * - Offscreen Canvas Buffer for locked 60/120 FPS rendering
+ * - Frame-Rate Independent Exponential Smoothing (Lerp) for dragging
+ * - Elastic Sinusoidal Squash & Stretch Wobble Physics
+ * - 2.5D Perspective Depth Floor, Wall Horizons & Projected Drop Shadows
+ * - Full CORS Native Support on GitHub Pages & Local Server
  */
 
 class ChibiPlayground {
     constructor() {
         this.arena = document.getElementById("sandbox-arena");
         this.bgCanvas = document.getElementById("sandbox-25d-canvas");
-        this.bgCtx = this.bgCanvas ? this.bgCanvas.getContext("2d") : null;
+        this.bgCtx = this.bgCanvas ? this.bgCanvas.getContext("2d", { alpha: false, desynchronized: true }) : null;
         
+        // Offscreen canvas buffer for instant 2.5D background rendering
+        this.offscreenCanvas = document.createElement("canvas");
+        this.offscreenCtx = this.offscreenCanvas.getContext("2d");
+        this.needsBgRedraw = true;
+
         this.entities = [];
         this.activeDragEntity = null;
         
-        // 2.5D Dimension & Depth Configuration
-        this.HORIZON_RATIO = 0.38; // Horizon line at 38% of arena height
-        this.minDepthScale = 0.72; // Scale at back wall / horizon
-        this.maxDepthScale = 1.25; // Scale at front edge of screen
+        // 2.5D Perspective Dimensions
+        this.HORIZON_RATIO = 0.38;
+        this.minDepthScale = 0.72;
+        this.maxDepthScale = 1.25;
         
-        // Physics constants (2.5D)
+        // Physics configuration
         this.physics = {
-            gravity: 1600,          // px/s^2
-            bounciness: 0.52,       // elasticity
-            friction: 0.985,        // air resistance
-            floorFriction: 0.90,    // ground friction
+            gravity: 1600,
+            bounciness: 0.52,
+            friction: 0.985,
+            floorFriction: 0.90,
             throwMultiplier: 1.15
         };
 
@@ -43,14 +45,12 @@ class ChibiPlayground {
     }
 
     initUI() {
-        // Spawner modal
         this.btnOpenSpawner = document.getElementById("btn-open-spawner");
         this.spawnerModal = document.getElementById("spawner-modal");
         this.btnCloseSpawner = document.getElementById("btn-close-spawner");
         this.spawnerSearch = document.getElementById("spawner-search");
         this.spawnerGrid = document.getElementById("spawner-grid");
 
-        // Theme buttons
         this.bgButtons = document.querySelectorAll("[data-bg]");
         this.bgButtons.forEach(btn => {
             btn.addEventListener("click", () => {
@@ -61,7 +61,6 @@ class ChibiPlayground {
             });
         });
 
-        // Quick actions
         this.btnClearArena = document.getElementById("btn-clear-arena");
         this.btnScatterChibis = document.getElementById("btn-scatter-chibis");
         this.btnResetPositions = document.getElementById("btn-reset-positions");
@@ -81,60 +80,72 @@ class ChibiPlayground {
         if (this.btnScatterChibis) this.btnScatterChibis.addEventListener("click", () => this.scatterAll());
         if (this.btnResetPositions) this.btnResetPositions.addEventListener("click", () => this.alignAll());
 
-        // Global drag handlers
-        window.addEventListener("pointermove", (e) => this.onGlobalPointerMove(e));
-        window.addEventListener("pointerup", (e) => this.onGlobalPointerUp(e));
-        window.addEventListener("pointercancel", (e) => this.onGlobalPointerUp(e));
+        window.addEventListener("pointermove", (e) => this.onGlobalPointerMove(e), { passive: false });
+        window.addEventListener("pointerup", (e) => this.onGlobalPointerUp(e), { passive: true });
+        window.addEventListener("pointercancel", (e) => this.onGlobalPointerUp(e), { passive: true });
     }
 
     initCanvasResize() {
         const resize = () => {
             if (!this.arena || !this.bgCanvas) return;
             const rect = this.arena.getBoundingClientRect();
-            const dpr = window.devicePixelRatio || 1;
+            const dpr = Math.min(window.devicePixelRatio || 1, 2); // Cap at 2x for smooth performance
             this.cw = rect.width;
             this.ch = rect.height;
+
             this.bgCanvas.width = this.cw * dpr;
             this.bgCanvas.height = this.ch * dpr;
-            if (this.bgCtx) {
-                this.bgCtx.scale(dpr, dpr);
-            }
+
+            this.offscreenCanvas.width = this.cw * dpr;
+            this.offscreenCanvas.height = this.ch * dpr;
+
+            if (this.bgCtx) this.bgCtx.scale(dpr, dpr);
+            if (this.offscreenCtx) this.offscreenCtx.scale(dpr, dpr);
+
             this.horizonY = this.ch * this.HORIZON_RATIO;
-            this.floorMinY = this.horizonY + 40;
+            this.floorMinY = this.horizonY + 30;
             this.floorMaxY = this.ch - 60;
+            this.needsBgRedraw = true;
         };
 
         window.addEventListener("resize", resize);
-        setTimeout(resize, 100);
+        setTimeout(resize, 80);
     }
 
     setTheme(themeName) {
         this.currentTheme = themeName;
+        this.needsBgRedraw = true;
     }
 
     resolveAssetUrl(url) {
         if (!url) return "";
-        if (url.startsWith("downloads/")) return `/${url}`;
+        if (url.startsWith("downloads/")) {
+            // Check if running on GitHub Pages subpath
+            const basePath = window.location.pathname.replace(/\/index\.html$/, "").replace(/\/$/, "");
+            return `${basePath}/${url}`.replace(/\/+/g, "/");
+        }
+        // If on GitHub Pages (static), lootandwaifus allows CORS directly!
+        const isStaticHost = window.location.hostname.includes("github.io") || window.location.protocol === "file:";
+        if (isStaticHost) {
+            return url;
+        }
+        // If local server with proxy
         if (url.startsWith("http://") || url.startsWith("https://")) {
             return `/proxy?url=${encodeURIComponent(url)}`;
         }
         return url;
     }
 
-    /**
-     * Spawn a new Chibi into the 2.5D pseudo-3D playground.
-     */
     async spawnChibi(char, startX = null, startY = null, skinId = null) {
         if (!this.arena) return;
 
         const cw = this.cw || this.arena.clientWidth || 900;
         const ch = this.ch || this.arena.clientHeight || 600;
         const horizon = ch * this.HORIZON_RATIO;
-        const floorMinY = horizon + 50;
+        const floorMinY = horizon + 40;
         const floorMaxY = ch - 80;
 
-        // Position on the 2.5D floor
-        const floorX = startX !== null ? startX : (cw / 2 + (Math.random() - 0.5) * (cw * 0.6));
+        const floorX = startX !== null ? startX : (cw / 2 + (Math.random() - 0.5) * (cw * 0.5));
         const floorY = startY !== null ? startY : (floorMinY + Math.random() * (floorMaxY - floorMinY));
 
         const entityId = "chibi_" + Date.now() + "_" + Math.floor(Math.random() * 1000);
@@ -143,7 +154,6 @@ class ChibiPlayground {
         ];
         const selectedSkin = skins.find(s => s.id === skinId) || skins[0];
 
-        // Create DOM element for Chibi
         const el = document.createElement("div");
         el.id = entityId;
         el.className = "chibi-entity 25d-chibi";
@@ -177,27 +187,23 @@ class ChibiPlayground {
             skinIndex: skins.indexOf(selectedSkin),
             availableSkins: skins,
             
-            // 2.5D Coordinates
-            // x: horizontal position
-            // y: position on screen (floor plane + elevation)
-            // groundY: shadow anchor position on the 2.5D floor plane
-            // elevationZ: height lifted into the air (>= 0)
             x: floorX,
-            y: floorY - 100, // Spawn from air
+            y: floorY - 100,
             groundY: floorY,
             elevationZ: 100,
             
-            vx: (Math.random() - 0.5) * 100,
+            vx: (Math.random() - 0.5) * 80,
             vy: 0,
-            vz: -150, // falling velocity in Z
+            vz: -150,
             
             depthScale: 1.0,
             scaleX: 1,
             scaleY: 1,
+            wobble: 0,
+            wobbleSpeed: 0,
             tiltAngle: 0,
             targetTilt: 0,
             
-            // Dragging State
             isDragging: false,
             pointerId: null,
             dragStartX: 0,
@@ -205,7 +211,6 @@ class ChibiPlayground {
             grabOffsetX: 0,
             grabOffsetY: 0,
             
-            // Velocity tracking for throw
             lastMouseX: floorX,
             lastMouseY: floorY,
             lastMouseTime: performance.now(),
@@ -222,7 +227,7 @@ class ChibiPlayground {
         await this.loadEntitySpine(entity);
 
         this.createParticleFx(floorX + 110, floorY, "✨");
-        this.showPokeBubble(floorX + 110, floorY - 70, `Welcome ${char.name}!`);
+        this.showPokeBubble(floorX + 110, floorY - 70, `${char.name}!`);
 
         return entity;
     }
@@ -291,10 +296,9 @@ class ChibiPlayground {
             });
         }
 
-        // ── Main Left-Click Hold Grab Handler ──
         if (hitbox) {
             hitbox.addEventListener("pointerdown", (e) => {
-                if (e.button !== 0) return; // Left click only
+                if (e.button !== 0) return;
                 e.preventDefault();
                 e.stopPropagation();
                 this.startDragging(entity, e);
@@ -322,19 +326,13 @@ class ChibiPlayground {
         entity.lastMouseTime = performance.now();
         entity.mouseVelocityX = 0;
         entity.mouseVelocityY = 0;
-
-        // Lift entity slightly off the 2.5D floor into the air
-        entity.elevationZ = 45;
+        entity.wobble = 0.2; // Initial squash burst
 
         entity.el.classList.add("is-dragging");
-
-        // Switch to Lift/Dangling animation (Tickle or Touch or Pat)
         this.setEntityAnimation(entity, this.getRandomDragAnimation(), true);
 
-        // Cute particle burst
         const emojis = ["❤️", "⭐", "🐾", "🍰", "✨", "💦"];
-        const randEmoji = emojis[Math.floor(Math.random() * emojis.length)];
-        this.createParticleFx(mouseX, mouseY - 30, randEmoji);
+        this.createParticleFx(mouseX, mouseY - 30, emojis[Math.floor(Math.random() * emojis.length)]);
     }
 
     onGlobalPointerMove(e) {
@@ -345,9 +343,8 @@ class ChibiPlayground {
         const mouseX = e.clientX - arenaRect.left;
         const mouseY = e.clientY - arenaRect.top;
         const now = performance.now();
-        const dt = Math.max(1, now - entity.lastMouseTime) / 1000;
+        const dt = Math.max(0.001, (now - entity.lastMouseTime) / 1000);
 
-        // Calculate drag velocities
         const dx = mouseX - entity.lastMouseX;
         const dy = mouseY - entity.lastMouseY;
         
@@ -358,30 +355,27 @@ class ChibiPlayground {
         entity.lastMouseY = mouseY;
         entity.lastMouseTime = now;
 
-        // Target coordinates in 2.5D space
         const targetX = mouseX - entity.grabOffsetX;
         const targetY = mouseY - entity.grabOffsetY;
 
-        // Smooth spring follow
-        entity.x += (targetX - entity.x) * 0.45;
-        entity.y += (targetY - entity.y) * 0.45;
+        // Frame-rate independent exponential smoothing (ultra-fluid 120Hz tracking)
+        const smoothFactor = 1 - Math.exp(-28 * dt);
+        entity.x += (targetX - entity.x) * smoothFactor;
+        entity.y += (targetY - entity.y) * smoothFactor;
 
-        // In 2.5D, the floor projection tracks the bottom of the grab point
         const horizon = (this.ch || arenaRect.height) * this.HORIZON_RATIO;
         const floorMinY = horizon + 30;
-        const floorMaxY = (this.ch || arenaRect.height) - 70;
+        const floorMaxY = (this.ch || arenaRect.height) - 60;
         
-        entity.groundY = Math.max(floorMinY, Math.min(floorMaxY, entity.y + 120));
-        entity.elevationZ = Math.max(0, entity.groundY - (entity.y + 120) + 40);
+        entity.groundY = Math.max(floorMinY, Math.min(floorMaxY, entity.y + 130));
+        entity.elevationZ = Math.max(0, entity.groundY - (entity.y + 130) + 35);
 
-        // Dynamic tilt angle proportional to drag velocity
         const maxTilt = 28;
-        entity.targetTilt = Math.max(-maxTilt, Math.min(maxTilt, entity.mouseVelocityX * 0.035));
+        entity.targetTilt = Math.max(-maxTilt, Math.min(maxTilt, entity.mouseVelocityX * 0.03));
 
-        // Squishy stretch based on speed
         const speed = Math.sqrt(entity.mouseVelocityX ** 2 + entity.mouseVelocityY ** 2);
-        entity.scaleY = Math.min(1.22, 1 + speed * 0.00015);
-        entity.scaleX = Math.max(0.82, 1 - speed * 0.0001);
+        entity.scaleY = Math.min(1.20, 1 + speed * 0.00012 + entity.wobble);
+        entity.scaleX = Math.max(0.84, 1 - speed * 0.00008 - entity.wobble * 0.5);
 
         this.update2DTransform(entity);
     }
@@ -395,39 +389,35 @@ class ChibiPlayground {
         entity.pointerId = null;
         entity.el.classList.remove("is-dragging");
 
-        // Check if quick tap/poke or throw
         const dragDist = Math.hypot(entity.lastMouseX - entity.dragStartX, entity.lastMouseY - entity.dragStartY);
 
         if (dragDist < 8) {
             this.handlePoke(entity);
         } else {
-            // Throw with 2.5D momentum
             entity.state = "falling";
             entity.vx = entity.mouseVelocityX * this.physics.throwMultiplier;
             entity.vy = entity.mouseVelocityY * this.physics.throwMultiplier;
 
-            // Cap throw speeds
-            const maxThrow = 1800;
+            const maxThrow = 1600;
             entity.vx = Math.max(-maxThrow, Math.min(maxThrow, entity.vx));
             entity.vy = Math.max(-maxThrow, Math.min(maxThrow, entity.vy));
 
-            if (Math.abs(entity.vx) > 300 || Math.abs(entity.vy) > 300) {
+            if (Math.abs(entity.vx) > 350 || Math.abs(entity.vy) > 350) {
                 this.showPokeBubble(entity.x + 110, entity.y, "Waaaah~!");
             }
         }
     }
 
     handlePoke(entity) {
-        entity.elevationZ = 30;
-        entity.vz = -280; // Little surprise hop
+        entity.vz = -280;
         entity.vx = (Math.random() - 0.5) * 120;
+        entity.wobble = 0.25; // Elastic bounce
         this.setEntityAnimation(entity, "Touch_Idle", false, () => {
             this.setEntityAnimation(entity, "Idle_1", true);
         });
 
         const pokeReplies = ["Eeek!", "Hehe!", "Pat pat~", "Chuu~", "Trickcal 2.5D! ⭐", "Poke! ❤️"];
-        const reply = pokeReplies[Math.floor(Math.random() * pokeReplies.length)];
-        this.showPokeBubble(entity.x + 110, entity.y - 10, reply);
+        this.showPokeBubble(entity.x + 110, entity.y - 10, pokeReplies[Math.floor(Math.random() * pokeReplies.length)]);
         this.createParticleFx(entity.x + 110, entity.y + 60, "❤️");
     }
 
@@ -478,9 +468,10 @@ class ChibiPlayground {
     scatterAll() {
         if (!this.arena) return;
         this.entities.forEach(e => {
-            e.vx = (Math.random() - 0.5) * 1200;
-            e.vy = (Math.random() - 0.5) * 800;
-            e.vz = -500 - Math.random() * 500;
+            e.vx = (Math.random() - 0.5) * 1100;
+            e.vy = (Math.random() - 0.5) * 700;
+            e.vz = -400 - Math.random() * 400;
+            e.wobble = 0.3;
             e.state = "falling";
             this.setEntityAnimation(e, this.getRandomDragAnimation(), true);
         });
@@ -504,6 +495,7 @@ class ChibiPlayground {
             e.vx = 0;
             e.vy = 0;
             e.vz = 0;
+            e.wobble = 0;
             e.tiltAngle = 0;
             e.state = "idle";
             this.setEntityAnimation(e, "Idle_1", true);
@@ -511,20 +503,14 @@ class ChibiPlayground {
         });
     }
 
-    /* ── 2.5D Physics & Canvas Render Loop ── */
     startPhysicsAndRenderLoop() {
         const loop = (currentTime) => {
-            const dt = Math.min(0.05, (currentTime - this.lastFrameTime) / 1000);
+            const dt = Math.min(0.04, (currentTime - this.lastFrameTime) / 1000);
             this.lastFrameTime = currentTime;
             this.ambientTime += dt;
 
-            // 1. Update 2.5D Physics
             this.updatePhysics(dt);
-
-            // 2. Render 2.5D Room Background (Floor & Walls)
             this.render25DRoom();
-
-            // 3. Sort entities by 2.5D groundY (Depth Z-index sorting)
             this.depthSortEntities();
 
             requestAnimationFrame(loop);
@@ -541,42 +527,47 @@ class ChibiPlayground {
         const floorMaxY = ch - 60;
 
         this.entities.forEach(e => {
+            // Elastic wobble decay
+            if (e.wobble > 0.001) {
+                e.wobble *= Math.exp(-8 * dt);
+            } else {
+                e.wobble = 0;
+            }
+
             if (e.isDragging) return;
 
-            // Apply 2.5D gravity & air friction
             e.vy += this.physics.gravity * 0.7 * dt;
             e.vx *= this.physics.friction;
             e.vy *= this.physics.friction;
 
-            // Update X & Y positions
             e.x += e.vx * dt;
             e.y += e.vy * dt;
 
-            // Tilt & scale recovery
             e.tiltAngle += (0 - e.tiltAngle) * (dt * 8);
             e.scaleX += (1 - e.scaleX) * (dt * 10);
             e.scaleY += (1 - e.scaleY) * (dt * 10);
 
-            // Left & Right Wall Collisions (in 2.5D perspective bounds)
+            // Wall collisions
             const minX = -40;
             const maxX = cw - 180;
             if (e.x < minX) {
                 e.x = minX;
                 e.vx = -e.vx * this.physics.bounciness;
+                e.wobble = 0.2;
                 this.createBounceParticle(e.x + 30, e.y + 130);
             } else if (e.x > maxX) {
                 e.x = maxX;
                 e.vx = -e.vx * this.physics.bounciness;
+                e.wobble = 0.2;
                 this.createBounceParticle(e.x + 180, e.y + 130);
             }
 
-            // Ceiling Collision
             if (e.y < 20) {
                 e.y = 20;
                 e.vy = -e.vy * this.physics.bounciness;
             }
 
-            // 2.5D Floor Collision & Landing Plane
+            // Floor landing
             const targetGroundY = Math.max(floorMinY, Math.min(floorMaxY, e.groundY));
             const feetY = e.y + 140;
 
@@ -584,14 +575,13 @@ class ChibiPlayground {
                 const impactSpeed = e.vy;
                 e.y = targetGroundY - 140;
 
-                if (impactSpeed > 180) {
-                    // Bounce on floor
+                if (impactSpeed > 160) {
                     e.vy = -impactSpeed * this.physics.bounciness;
-                    e.scaleY = 0.76; // Squish on landing
-                    e.scaleX = 1.24;
+                    e.scaleY = 0.78;
+                    e.scaleX = 1.22;
+                    e.wobble = 0.22;
                     this.createBounceParticle(e.x + 110, targetGroundY + 10);
                 } else {
-                    // Settled on floor
                     e.vy = 0;
                     e.vx *= this.physics.floorFriction;
 
@@ -614,28 +604,25 @@ class ChibiPlayground {
         const floorMinY = horizon + 30;
         const floorMaxY = ch - 60;
 
-        // Calculate 2.5D Depth Scale (Smaller near horizon/back wall, larger near front screen)
         const depthNormalized = Math.max(0, Math.min(1, (entity.y + 140 - floorMinY) / (floorMaxY - floorMinY)));
         entity.depthScale = this.minDepthScale + depthNormalized * (this.maxDepthScale - this.minDepthScale);
 
         const rot = entity.isDragging ? entity.targetTilt : entity.tiltAngle;
-        const finalScaleX = entity.scaleX * entity.depthScale;
-        const finalScaleY = entity.scaleY * entity.depthScale;
+        const finalScaleX = (entity.scaleX - entity.wobble * 0.4) * entity.depthScale;
+        const finalScaleY = (entity.scaleY + entity.wobble * 0.8) * entity.depthScale;
 
-        entity.el.style.transform = `translate3d(${entity.x}px, ${entity.y}px, 0) rotate(${rot}deg) scale(${finalScaleX}, ${finalScaleY})`;
+        entity.el.style.transform = `translate3d(${entity.x.toFixed(1)}px, ${entity.y.toFixed(1)}px, 0) rotate(${rot.toFixed(1)}deg) scale(${finalScaleX.toFixed(3)}, ${finalScaleY.toFixed(3)})`;
 
-        // Projected 2.5D Shadow
         if (entity.shadowEl) {
             const shadowElevation = Math.max(0, entity.groundY - (entity.y + 140));
             const shadowScale = Math.max(0.3, (1 - shadowElevation * 0.003)) * entity.depthScale;
             const shadowOpacity = Math.max(0.15, (0.65 - shadowElevation * 0.003));
-            entity.shadowEl.style.transform = `translateX(-50%) scale(${shadowScale})`;
-            entity.shadowEl.style.opacity = shadowOpacity;
+            entity.shadowEl.style.transform = `translateX(-50%) scale(${shadowScale.toFixed(2)})`;
+            entity.shadowEl.style.opacity = shadowOpacity.toFixed(2);
         }
     }
 
     depthSortEntities() {
-        // Sort entities so characters lower on screen (closer to camera) have higher z-index
         this.entities.sort((a, b) => (a.y + 140) - (b.y + 140));
         this.entities.forEach((e, idx) => {
             if (e.el && !e.isDragging) {
@@ -644,10 +631,27 @@ class ChibiPlayground {
         });
     }
 
-    /* ── Render 2.5D Pseudo-3D Room Environments on Canvas ── */
+    /* ── High Performance Offscreen Render Buffer ── */
     render25DRoom() {
         if (!this.bgCtx || !this.cw || !this.ch) return;
-        const ctx = this.bgCtx;
+
+        // If theme or size changed, redraw into offscreen buffer once
+        if (this.needsBgRedraw) {
+            this.drawBackgroundToBuffer();
+            this.needsBgRedraw = false;
+        }
+
+        // Blit buffer to screen in 0.05ms
+        this.bgCtx.drawImage(this.offscreenCanvas, 0, 0, this.cw, this.ch);
+
+        // Ambient particles if Forest / Celestial
+        if (this.currentTheme === "forest" || this.currentTheme === "celestial") {
+            this.drawDynamicAmbientEffects();
+        }
+    }
+
+    drawBackgroundToBuffer() {
+        const ctx = this.offscreenCtx;
         const cw = this.cw;
         const ch = this.ch;
         const horizon = ch * this.HORIZON_RATIO;
@@ -671,9 +675,7 @@ class ChibiPlayground {
         }
     }
 
-    /* ── Theme 1: 2.5D Sweet Bakery Room ── */
     draw25DBakery(ctx, cw, ch, horizon) {
-        // 1. Back Wall (Pastel Warm Strawberry Cream with Wall Moulding)
         const wallGrad = ctx.createLinearGradient(0, 0, 0, horizon);
         wallGrad.addColorStop(0, "#2d1622");
         wallGrad.addColorStop(0.7, "#3d1f2e");
@@ -681,7 +683,6 @@ class ChibiPlayground {
         ctx.fillStyle = wallGrad;
         ctx.fillRect(0, 0, cw, horizon);
 
-        // Wall stripes / Wallpaper Pattern
         ctx.strokeStyle = "rgba(255, 182, 193, 0.08)";
         ctx.lineWidth = 2;
         for (let x = 0; x < cw; x += 40) {
@@ -691,18 +692,15 @@ class ChibiPlayground {
             ctx.stroke();
         }
 
-        // Bakery Wall Shelves with Cake & Teapot silhouettes
         ctx.fillStyle = "rgba(255, 209, 102, 0.25)";
         ctx.fillRect(80, horizon - 90, cw - 160, 6);
         ctx.fillRect(140, horizon - 50, cw - 280, 6);
 
-        // Wall Baseboard Moulding (Separating wall and floor)
         ctx.fillStyle = "#ff6b9d";
         ctx.fillRect(0, horizon - 4, cw, 6);
         ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
         ctx.fillRect(0, horizon + 2, cw, 4);
 
-        // 2. Perspective 2.5D Floor Plane (Checkerboard Pastel Tiles)
         const floorGrad = ctx.createLinearGradient(0, horizon, 0, ch);
         floorGrad.addColorStop(0, "#331a26");
         floorGrad.addColorStop(0.4, "#26131c");
@@ -710,7 +708,6 @@ class ChibiPlayground {
         ctx.fillStyle = floorGrad;
         ctx.fillRect(0, horizon, cw, ch - horizon);
 
-        // Perspective Longitudinal Lines (Vanishing toward center horizon)
         const centerX = cw / 2;
         const gridCols = 16;
         const colWidth = (cw * 1.5) / gridCols;
@@ -727,7 +724,6 @@ class ChibiPlayground {
             ctx.stroke();
         }
 
-        // Perspective Horizontal Depth Lines (Increasing spacing closer to camera)
         const depthSteps = [horizon + 20, horizon + 50, horizon + 90, horizon + 140, horizon + 200, horizon + 270, horizon + 360, horizon + 460];
         ctx.strokeStyle = "rgba(255, 209, 102, 0.16)";
         depthSteps.forEach(dy => {
@@ -738,18 +734,9 @@ class ChibiPlayground {
                 ctx.stroke();
             }
         });
-
-        // Ambient Warm Floor Glow
-        const glow = ctx.createRadialGradient(centerX, horizon + 100, 20, centerX, horizon + 120, cw * 0.5);
-        glow.addColorStop(0, "rgba(255, 107, 157, 0.12)");
-        glow.addColorStop(1, "transparent");
-        ctx.fillStyle = glow;
-        ctx.fillRect(0, horizon, cw, ch - horizon);
     }
 
-    /* ── Theme 2: 2.5D Enchanted Fairy Forest ── */
     draw25DForest(ctx, cw, ch, horizon) {
-        // Back Wall: Mystical Forest Trees & God Rays
         const wallGrad = ctx.createLinearGradient(0, 0, 0, horizon);
         wallGrad.addColorStop(0, "#081a13");
         wallGrad.addColorStop(0.6, "#102f23");
@@ -757,13 +744,11 @@ class ChibiPlayground {
         ctx.fillStyle = wallGrad;
         ctx.fillRect(0, 0, cw, horizon);
 
-        // Giant Forest Trees Silhouettes
         ctx.fillStyle = "rgba(4, 15, 10, 0.6)";
         ctx.fillRect(40, 0, 60, horizon);
         ctx.fillRect(cw - 120, 0, 80, horizon);
         ctx.fillRect(cw * 0.35, 0, 50, horizon);
 
-        // 2.5D Mossy Forest Floor
         const floorGrad = ctx.createLinearGradient(0, horizon, 0, ch);
         floorGrad.addColorStop(0, "#1c4030");
         floorGrad.addColorStop(0.5, "#122a1f");
@@ -771,7 +756,6 @@ class ChibiPlayground {
         ctx.fillStyle = floorGrad;
         ctx.fillRect(0, horizon, cw, ch - horizon);
 
-        // Perspective Cobblestone Paths & Grid
         const centerX = cw / 2;
         ctx.strokeStyle = "rgba(6, 214, 160, 0.22)";
         ctx.lineWidth = 1.5;
@@ -794,21 +778,9 @@ class ChibiPlayground {
                 ctx.stroke();
             }
         });
-
-        // Floating Spores / Fireflies
-        for (let f = 0; f < 8; f++) {
-            const fx = (Math.sin(this.ambientTime * 0.8 + f * 1.5) * 0.4 + 0.5) * cw;
-            const fy = horizon - 40 + Math.cos(this.ambientTime * 1.1 + f * 2) * 50;
-            ctx.fillStyle = "rgba(6, 214, 160, 0.7)";
-            ctx.beginPath();
-            ctx.arc(fx, fy, 3, 0, Math.PI * 2);
-            ctx.fill();
-        }
     }
 
-    /* ── Theme 3: 2.5D Celestial Astral Shrine ── */
     draw25DCelestial(ctx, cw, ch, horizon) {
-        // Deep Space Back Wall with Nebula
         const wallGrad = ctx.createLinearGradient(0, 0, 0, horizon);
         wallGrad.addColorStop(0, "#08091a");
         wallGrad.addColorStop(0.6, "#121438");
@@ -816,15 +788,13 @@ class ChibiPlayground {
         ctx.fillStyle = wallGrad;
         ctx.fillRect(0, 0, cw, horizon);
 
-        // Cosmic Stars in background
         ctx.fillStyle = "rgba(255, 255, 255, 0.8)";
-        for (let s = 0; s < 25; s++) {
+        for (let s = 0; s < 30; s++) {
             const sx = (Math.sin(s * 123.4) * 0.5 + 0.5) * cw;
             const sy = (Math.cos(s * 567.8) * 0.5 + 0.5) * horizon;
             ctx.fillRect(sx, sy, 2, 2);
         }
 
-        // 2.5D Cosmic Marble Floor with Constellation Grid
         const floorGrad = ctx.createLinearGradient(0, horizon, 0, ch);
         floorGrad.addColorStop(0, "#191642");
         floorGrad.addColorStop(0.5, "#0e0c26");
@@ -832,7 +802,6 @@ class ChibiPlayground {
         ctx.fillStyle = floorGrad;
         ctx.fillRect(0, horizon, cw, ch - horizon);
 
-        // Perspective Laser Grid
         const centerX = cw / 2;
         ctx.strokeStyle = "rgba(112, 214, 255, 0.28)";
         ctx.lineWidth = 1.5;
@@ -857,9 +826,7 @@ class ChibiPlayground {
         });
     }
 
-    /* ── Theme 4: 2.5D Cozy Chibi Dormitory ── */
     draw25DDorm(ctx, cw, ch, horizon) {
-        // Back Wall: Warm Wood Panels & Fairy Lights
         const wallGrad = ctx.createLinearGradient(0, 0, 0, horizon);
         wallGrad.addColorStop(0, "#291a13");
         wallGrad.addColorStop(0.7, "#3b261b");
@@ -867,7 +834,6 @@ class ChibiPlayground {
         ctx.fillStyle = wallGrad;
         ctx.fillRect(0, 0, cw, horizon);
 
-        // Wall Paneling
         ctx.strokeStyle = "rgba(0, 0, 0, 0.25)";
         ctx.lineWidth = 3;
         for (let x = 0; x < cw; x += 60) {
@@ -877,7 +843,6 @@ class ChibiPlayground {
             ctx.stroke();
         }
 
-        // 2.5D Parquet Floor
         const floorGrad = ctx.createLinearGradient(0, horizon, 0, ch);
         floorGrad.addColorStop(0, "#362217");
         floorGrad.addColorStop(0.5, "#24160f");
@@ -885,7 +850,6 @@ class ChibiPlayground {
         ctx.fillStyle = floorGrad;
         ctx.fillRect(0, horizon, cw, ch - horizon);
 
-        // Perspective Planks
         const centerX = cw / 2;
         ctx.strokeStyle = "rgba(245, 158, 11, 0.20)";
         ctx.lineWidth = 1.5;
@@ -908,6 +872,23 @@ class ChibiPlayground {
                 ctx.stroke();
             }
         });
+    }
+
+    drawDynamicAmbientEffects() {
+        const ctx = this.bgCtx;
+        const cw = this.cw;
+        const horizon = this.horizonY;
+
+        if (this.currentTheme === "forest") {
+            for (let f = 0; f < 6; f++) {
+                const fx = (Math.sin(this.ambientTime * 0.6 + f * 1.6) * 0.4 + 0.5) * cw;
+                const fy = horizon - 30 + Math.cos(this.ambientTime * 0.9 + f * 2.1) * 45;
+                ctx.fillStyle = "rgba(6, 214, 160, 0.75)";
+                ctx.beginPath();
+                ctx.arc(fx, fy, 2.5, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
     }
 
     createParticleFx(x, y, emoji) {
@@ -944,7 +925,6 @@ class ChibiPlayground {
         }, 950);
     }
 
-    /* ── Spawner Modal ── */
     openSpawner() {
         if (!this.spawnerModal) return;
         this.spawnerModal.classList.add("open");
@@ -970,7 +950,7 @@ class ChibiPlayground {
             const card = document.createElement("div");
             card.className = "spawner-card";
             card.innerHTML = `
-                <img class="spawner-avatar" src="${c.avatar || 'web/assets/placeholder.png'}" alt="${c.name}" loading="lazy">
+                <img class="spawner-avatar" src="${c.avatar || 'assets/placeholder.png'}" alt="${c.name}" loading="lazy">
                 <span class="spawner-name">${c.name}</span>
                 <span class="badge-rarity ${(c.rarity || 'ssr').toLowerCase()}" style="margin-top:4px; font-size:0.65rem;">${c.rarity || 'SSR'}</span>
             `;

@@ -12,7 +12,6 @@ class SpineViewer {
         this.timeScale = 1.0;
         this.isPaused = false;
         
-        // Skin overrides common in Trickcal Chibi models
         this.defaultSkinOverrides = {
             "erpin": "Normal",
             "leone": "Normal",
@@ -35,7 +34,6 @@ class SpineViewer {
         this.charRarityEl = document.getElementById("viewer-char-rarity");
         this.charAvatarEl = document.getElementById("viewer-avatar-img");
         
-        // Download Buttons
         this.btnPng = document.getElementById("btn-download-png");
         this.btnOffline = document.getElementById("btn-download-char-offline");
         this.btnResetCam = document.getElementById("btn-reset-cam");
@@ -87,11 +85,15 @@ class SpineViewer {
 
     resolveAssetUrl(url) {
         if (!url) return "";
-        // If local relative path, return directly
         if (url.startsWith("downloads/")) {
-            return `/${url}`;
+            const basePath = window.location.pathname.replace(/\/index\.html$/, "").replace(/\/$/, "");
+            return `${basePath}/${url}`.replace(/\/+/g, "/");
         }
-        // If remote URL, route through local proxy to prevent CORS texture taint
+        // Direct CDN CORS on GitHub Pages
+        const isStaticHost = window.location.hostname.includes("github.io") || window.location.protocol === "file:";
+        if (isStaticHost) {
+            return url;
+        }
         if (url.startsWith("http://") || url.startsWith("https://")) {
             return `/proxy?url=${encodeURIComponent(url)}`;
         }
@@ -101,27 +103,23 @@ class SpineViewer {
     async loadCharacter(char, skinId = null) {
         this.currentChar = char;
         
-        // Update Sidebar info
         if (this.charNameEl) this.charNameEl.textContent = char.name;
         if (this.charRarityEl) {
             this.charRarityEl.textContent = `${char.rarity || 'SSR'} · ${char.personality || 'Chibi'}`;
             this.charRarityEl.className = `badge-rarity ${(char.rarity || 'ssr').toLowerCase()}`;
         }
         if (this.charAvatarEl) {
-            this.charAvatarEl.src = char.avatar || "web/assets/placeholder.png";
+            this.charAvatarEl.src = char.avatar || "assets/placeholder.png";
         }
         if (this.statusText) {
             this.statusText.textContent = `Loading ${char.name}...`;
         }
 
-        // Render Skin Chips
         const skins = char.skins && char.skins.length > 0 ? char.skins : [
             { id: "base", label: "Base", atlas: "", skel: "" }
         ];
 
         this.renderSkinChips(skins, skinId);
-
-        // Select initial skin
         const targetSkin = skins.find(s => s.id === skinId) || skins[0];
         await this.loadSkin(targetSkin);
     }
@@ -150,13 +148,10 @@ class SpineViewer {
             this.statusText.textContent = `Initializing Spine model...`;
         }
 
-        // Dispose previous player
         if (this.currentPlayer) {
             try {
                 this.currentPlayer.dispose();
-            } catch (e) {
-                console.warn("Dispose error:", e);
-            }
+            } catch (e) {}
             this.currentPlayer = null;
         }
 
@@ -174,7 +169,6 @@ class SpineViewer {
         }
 
         try {
-            // Setup Spine Player
             this.currentPlayer = new spine.SpinePlayer(this.containerId, {
                 skelUrl: skelUrl,
                 atlasUrl: atlasUrl,
@@ -215,10 +209,8 @@ class SpineViewer {
             this.statusText.textContent = `Model Ready: ${this.currentChar.name}`;
         }
 
-        // Apply Speed
         player.timeScale = this.timeScale;
 
-        // Apply Default Skeleton Skin override if necessary
         const charKey = (this.currentChar.name || "").toLowerCase();
         const override = this.defaultSkinOverrides[charKey];
         if (override && player.skeleton) {
@@ -228,10 +220,7 @@ class SpineViewer {
             } catch (e) {}
         }
 
-        // Extract Animations
         this.populateAnimationsList(player);
-
-        // Lock nice viewport framing
         this.adjustViewport(player, "Idle_1");
     }
 
@@ -270,7 +259,6 @@ class SpineViewer {
             animNames = ["Idle_1", "Touch_Idle", "Tickle_Idle", "Pat_Idle", "Move", "Attack"];
         }
 
-        // Sort animations: Idle_1 first, then Touch/Tickle, then alphabetical
         animNames.sort((a, b) => {
             if (a.toLowerCase().includes("idle_1")) return -1;
             if (b.toLowerCase().includes("idle_1")) return 1;

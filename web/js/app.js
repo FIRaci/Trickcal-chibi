@@ -1,5 +1,6 @@
 /**
  * Trickcal Chibi Go! Main App & Coordinator
+ * Optimized with DocumentFragment batch rendering and instant debouncing
  */
 
 class TrickcalApp {
@@ -8,7 +9,6 @@ class TrickcalApp {
         this.filteredCharacters = [...this.characters];
         this.activeTab = "roster";
         
-        // Active Filters
         this.filters = {
             search: "",
             rarity: "ALL",
@@ -18,6 +18,7 @@ class TrickcalApp {
 
         this.viewer = null;
         this.playground = null;
+        this.searchDebounceTimer = null;
 
         this.init();
     }
@@ -28,24 +29,20 @@ class TrickcalApp {
         this.initTabs();
         this.renderRoster();
 
-        // Initialize Viewer and Playground
         this.viewer = new SpineViewer();
         this.playground = new ChibiPlayground();
 
-        // Default: load Butter or first character in viewer
         const defaultChar = this.characters.find(c => c.name.toLowerCase() === "butter") || this.characters[0];
         if (defaultChar) {
             this.viewer.loadCharacter(defaultChar);
             
-            // Auto-spawn initial cute squad in Playground: Butter & Erpin
             setTimeout(() => {
                 const erpin = this.characters.find(c => c.name.toLowerCase() === "erpin") || this.characters[1];
-                if (defaultChar) this.playground.spawnChibi(defaultChar, 250, null);
-                if (erpin) this.playground.spawnChibi(erpin, 520, null);
-            }, 600);
+                if (defaultChar) this.playground.spawnChibi(defaultChar, null, null);
+                if (erpin) this.playground.spawnChibi(erpin, null, null);
+            }, 500);
         }
 
-        // Fetch live download statuses from server
         this.syncDownloadStatus();
 
         if (window.lucide) lucide.createIcons();
@@ -71,29 +68,29 @@ class TrickcalApp {
     switchTab(tabId) {
         this.activeTab = tabId;
 
-        // Update nav tabs
         document.querySelectorAll(".nav-tab").forEach(tab => {
             tab.classList.toggle("active", tab.getAttribute("data-tab") === tabId);
         });
 
-        // Update tab views
         document.querySelectorAll(".tab-content").forEach(content => {
             content.classList.toggle("active", content.id === `tab-${tabId}`);
         });
 
-        // Trigger resize / adjustments when switching
         if (tabId === "viewer" && this.viewer && this.viewer.currentPlayer) {
             setTimeout(() => {
                 if (this.viewer.currentPlayer.canvas) {
                     this.viewer.adjustViewport(this.viewer.currentPlayer, this.viewer.currentAnim);
                 }
-            }, 100);
+            }, 80);
         }
 
         if (tabId === "playground" && this.playground) {
             setTimeout(() => {
-                this.playground.alignAll();
-            }, 100);
+                if (this.playground.initCanvasResize) {
+                    this.playground.initCanvasResize();
+                }
+                this.playground.needsBgRedraw = true;
+            }, 80);
         }
 
         if (window.lucide) lucide.createIcons();
@@ -102,12 +99,14 @@ class TrickcalApp {
     initFilters() {
         if (this.searchInput) {
             this.searchInput.addEventListener("input", (e) => {
-                this.filters.search = e.target.value.toLowerCase().trim();
-                this.applyFilters();
+                clearTimeout(this.searchDebounceTimer);
+                this.searchDebounceTimer = setTimeout(() => {
+                    this.filters.search = e.target.value.toLowerCase().trim();
+                    this.applyFilters();
+                }, 100);
             });
         }
 
-        // Rarity Filter buttons
         const rarityBtns = document.querySelectorAll("[data-filter-rarity]");
         rarityBtns.forEach(btn => {
             btn.addEventListener("click", () => {
@@ -118,7 +117,6 @@ class TrickcalApp {
             });
         });
 
-        // Personality Filter buttons
         const personalityBtns = document.querySelectorAll("[data-filter-personality]");
         personalityBtns.forEach(btn => {
             btn.addEventListener("click", () => {
@@ -132,7 +130,6 @@ class TrickcalApp {
 
     applyFilters() {
         this.filteredCharacters = this.characters.filter(c => {
-            // Search
             if (this.filters.search) {
                 const nameMatch = c.name.toLowerCase().includes(this.filters.search);
                 const roleMatch = (c.role || "").toLowerCase().includes(this.filters.search);
@@ -140,12 +137,10 @@ class TrickcalApp {
                 if (!nameMatch && !roleMatch && !raceMatch) return false;
             }
 
-            // Rarity
             if (this.filters.rarity !== "ALL" && (c.rarity || "").toUpperCase() !== this.filters.rarity) {
                 return false;
             }
 
-            // Personality
             if (this.filters.personality !== "ALL" && (c.personality || "").toUpperCase() !== this.filters.personality.toUpperCase()) {
                 return false;
             }
@@ -174,6 +169,8 @@ class TrickcalApp {
             return;
         }
 
+        const fragment = document.createDocumentFragment();
+
         this.filteredCharacters.forEach(c => {
             const card = document.createElement("div");
             card.className = "char-card";
@@ -188,7 +185,7 @@ class TrickcalApp {
                     <span class="badge-skins">${skinCount} Skin${skinCount > 1 ? 's' : ''}</span>
                 </div>
                 <div class="char-avatar-container">
-                    <img class="char-avatar" src="${c.avatar || 'web/assets/placeholder.png'}" alt="${c.name}" loading="lazy">
+                    <img class="char-avatar" src="${c.avatar || 'assets/placeholder.png'}" alt="${c.name}" loading="lazy">
                 </div>
                 <div class="char-name" title="${c.name}">${c.name}</div>
                 <div class="char-meta-row">
@@ -202,28 +199,26 @@ class TrickcalApp {
                 </div>
             `;
 
-            // Click Inspect
             const btnView = card.querySelector('[data-action="view"]');
             btnView.addEventListener("click", (e) => {
                 e.stopPropagation();
                 this.inspectCharacter(c);
             });
 
-            // Click Spawn in Playground
             const btnSpawn = card.querySelector('[data-action="spawn"]');
             btnSpawn.addEventListener("click", (e) => {
                 e.stopPropagation();
                 this.spawnInPlayground(c);
             });
 
-            // Card click defaults to inspect
             card.addEventListener("click", () => {
                 this.inspectCharacter(c);
             });
 
-            this.gridEl.appendChild(card);
+            fragment.appendChild(card);
         });
 
+        this.gridEl.appendChild(fragment);
         if (window.lucide) lucide.createIcons({ root: this.gridEl });
     }
 
@@ -239,7 +234,7 @@ class TrickcalApp {
         if (this.playground) {
             this.playground.spawnChibi(char);
             this.switchTab("playground");
-            this.showToast(`Spawned ${char.name} in Playground!`);
+            this.showToast(`Spawned ${char.name} in 2.5D Playground!`);
         }
     }
 
@@ -267,9 +262,7 @@ class TrickcalApp {
                 this.characters = data.characters;
                 this.applyFilters();
             }
-        } catch (e) {
-            // Offline / static file fallback
-        }
+        } catch (e) {}
     }
 
     showToast(message) {
@@ -285,12 +278,11 @@ class TrickcalApp {
             toast.style.transform = "translateX(100%)";
             setTimeout(() => {
                 if (toast.parentNode) toast.parentNode.removeChild(toast);
-            }, 300);
-        }, 3200);
+            }, 250);
+        }, 2800);
     }
 }
 
-// Boot
 window.addEventListener("DOMContentLoaded", () => {
     window.App = new TrickcalApp();
 });
