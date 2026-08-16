@@ -63,7 +63,7 @@ class SpineViewer {
         if (this.btnResetCam) {
             this.btnResetCam.addEventListener("click", () => {
                 if (this.currentPlayer) {
-                    this.currentPlayer.setViewport(this.currentAnim || "Idle_1");
+                    this.adjustViewport(this.currentPlayer, this.currentAnim || "Idle_1");
                 }
             });
         }
@@ -89,7 +89,6 @@ class SpineViewer {
             const basePath = window.location.pathname.replace(/\/index\.html$/, "").replace(/\/$/, "");
             return `${basePath}/${url}`.replace(/\/+/g, "/");
         }
-        // Direct CDN CORS on GitHub Pages
         const isStaticHost = window.location.hostname.includes("github.io") || window.location.protocol === "file:";
         if (isStaticHost) {
             return url;
@@ -172,7 +171,6 @@ class SpineViewer {
             this.currentPlayer = new spine.SpinePlayer(this.containerId, {
                 skelUrl: skelUrl,
                 atlasUrl: atlasUrl,
-                animation: "Idle_1",
                 premultipliedAlpha: true,
                 backgroundColor: "#00000000",
                 alpha: true,
@@ -211,31 +209,49 @@ class SpineViewer {
 
         player.timeScale = this.timeScale;
 
-        const charKey = (this.currentChar.name || "").toLowerCase();
-        const override = this.defaultSkinOverrides[charKey];
-        if (override && player.skeleton) {
-            try {
-                player.skeleton.setSkinByName(override);
-                player.skeleton.setSlotsToSetupPose();
-            } catch (e) {}
+        const skeleton = player.skeleton;
+        const skeletonData = skeleton ? skeleton.data : null;
+
+        // Auto-select valid non-default skin (Normal / character skin)
+        if (skeleton && skeletonData) {
+            const skins = skeletonData.skins || [];
+            if (skins.length > 1) {
+                const charKey = (this.currentChar.name || "").toLowerCase().trim();
+                const override = this.defaultSkinOverrides[charKey];
+                const activeSkin = (override && skins.find(s => s.name === override)) ||
+                                   skins.find(s => s.name.toLowerCase() === "normal") ||
+                                   skins.find(s => s.name !== "default") ||
+                                   skins[0];
+                if (activeSkin) {
+                    skeleton.setSkinByName(activeSkin.name);
+                    skeleton.setSlotsToSetupPose();
+                }
+            } else if (skins.length === 1) {
+                skeleton.setSkinByName(skins[0].name);
+                skeleton.setSlotsToSetupPose();
+            }
         }
 
         this.populateAnimationsList(player);
-        this.adjustViewport(player, "Idle_1");
+        this.adjustViewport(player, this.currentAnim || "Idle_1");
     }
 
     adjustViewport(player, animName) {
         try {
             const bounds = player.currentViewport;
-            if (bounds && bounds.width > 0 && bounds.height > 0) {
-                const cfg = player.config.viewport;
-                const width = bounds.height / 1.8;
-                cfg.x = bounds.x + bounds.width / 2 - width / 2;
-                cfg.y = bounds.y;
-                cfg.width = width;
-                cfg.height = bounds.height;
-                player.setViewport(animName);
-            }
+            if (!bounds || !(bounds.width > 0) || !(bounds.height > 0)) return;
+
+            const cfg = player.config.viewport;
+            const width = bounds.height / 1.75;
+            cfg.x = bounds.x + bounds.width / 2 - width / 2;
+            cfg.y = bounds.y;
+            cfg.width = width;
+            cfg.height = bounds.height;
+            cfg.padLeft = 0;
+            cfg.padRight = 0;
+            cfg.padTop = "18%";
+            cfg.padBottom = "28%";
+            player.setViewport(animName);
         } catch (e) {}
     }
 
@@ -246,10 +262,10 @@ class SpineViewer {
         let animNames = [];
 
         try {
-            if (player.animationState && player.animationState.data && player.animationState.data.skeletonData) {
-                animNames = player.animationState.data.skeletonData.animations.map(a => a.name);
-            } else if (player.skeleton && player.skeleton.data && player.skeleton.data.animations) {
+            if (player.skeleton && player.skeleton.data && player.skeleton.data.animations) {
                 animNames = player.skeleton.data.animations.map(a => a.name);
+            } else if (player.animationState && player.animationState.data && player.animationState.data.skeletonData) {
+                animNames = player.animationState.data.skeletonData.animations.map(a => a.name);
             }
         } catch (e) {
             console.warn("Could not read animation list:", e);
@@ -274,6 +290,9 @@ class SpineViewer {
         });
 
         this.currentAnim = animNames[0];
+        try {
+            player.setAnimation(this.currentAnim, true);
+        } catch (e) {}
     }
 
     playAnimation(animName) {

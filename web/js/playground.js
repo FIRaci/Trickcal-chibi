@@ -1,10 +1,11 @@
 /**
  * Trickcal Chibi Go! 2.5D High-Performance Physics Playground & Drag Sandbox
+ * - Proper Spine 4.1 Skin Resolution (auto-selects non-default skin like 'Normal')
+ * - LockHeightViewport framing for crisp 2:1 Chibi proportions
  * - Offscreen Canvas Buffer for locked 60/120 FPS rendering
+ * - Natural Floor Spawning Bounds (room middle-to-bottom)
  * - Frame-Rate Independent Exponential Smoothing (Lerp) for dragging
- * - Robust Spine 4.1 loader with dynamic animation and skin discovery
- * - 2.5D Perspective Depth Floor, Wall Horizons & Projected Drop Shadows
- * - Full CORS Native Support on GitHub Pages & Local Server
+ * - Elastic Wobble Damping on grab, throw, and bounce
  */
 
 class ChibiPlayground {
@@ -22,16 +23,16 @@ class ChibiPlayground {
         this.activeDragEntity = null;
         
         // 2.5D Perspective Dimensions
-        this.HORIZON_RATIO = 0.38;
-        this.minDepthScale = 0.72;
-        this.maxDepthScale = 1.25;
+        this.HORIZON_RATIO = 0.35;
+        this.minDepthScale = 0.75;
+        this.maxDepthScale = 1.22;
         
         // Physics configuration
         this.physics = {
             gravity: 1600,
-            bounciness: 0.52,
+            bounciness: 0.48,
             friction: 0.985,
-            floorFriction: 0.90,
+            floorFriction: 0.88,
             throwMultiplier: 1.15
         };
 
@@ -103,7 +104,7 @@ class ChibiPlayground {
             if (this.offscreenCtx) this.offscreenCtx.scale(dpr, dpr);
 
             this.horizonY = this.ch * this.HORIZON_RATIO;
-            this.floorMinY = this.horizonY + 30;
+            this.floorMinY = this.horizonY + 40;
             this.floorMaxY = this.ch - 60;
             this.needsBgRedraw = true;
         };
@@ -139,10 +140,12 @@ class ChibiPlayground {
         const cw = this.cw || this.arena.clientWidth || 900;
         const ch = this.ch || this.arena.clientHeight || 600;
         const horizon = ch * this.HORIZON_RATIO;
-        const floorMinY = horizon + 40;
+        
+        // Spawn naturally on the playable floor (middle to bottom)
+        const floorMinY = horizon + 70;
         const floorMaxY = ch - 80;
 
-        const floorX = startX !== null ? startX : (cw / 2 + (Math.random() - 0.5) * (cw * 0.5));
+        const floorX = startX !== null ? startX : (cw * 0.25 + Math.random() * (cw * 0.5));
         const floorY = startY !== null ? startY : (floorMinY + Math.random() * (floorMaxY - floorMinY));
 
         const entityId = "chibi_" + Date.now() + "_" + Math.floor(Math.random() * 1000);
@@ -186,11 +189,11 @@ class ChibiPlayground {
             availableAnims: [],
             
             x: floorX,
-            y: floorY - 100,
+            y: floorY - 140,
             groundY: floorY,
-            elevationZ: 100,
+            elevationZ: 140,
             
-            vx: (Math.random() - 0.5) * 80,
+            vx: (Math.random() - 0.5) * 60,
             vy: 0,
             vz: -150,
             
@@ -224,7 +227,7 @@ class ChibiPlayground {
         await this.loadEntitySpine(entity);
 
         this.createParticleFx(floorX + 110, floorY, "✨");
-        this.showPokeBubble(floorX + 110, floorY - 70, `${char.name}!`);
+        this.showPokeBubble(floorX + 110, floorY - 50, `${char.name}!`);
 
         return entity;
     }
@@ -256,16 +259,37 @@ class ChibiPlayground {
                     padRight: "5%"
                 },
                 successPlayer: (player) => {
-                    // 1. Discover available animations safely
+                    const skeleton = player.skeleton;
+                    const skeletonData = skeleton ? skeleton.data : null;
+
+                    // 1. CRITICAL: Select valid non-default skin (e.g. Normal) so body & clothes render!
+                    if (skeleton && skeletonData) {
+                        const skins = skeletonData.skins || [];
+                        if (skins.length > 1) {
+                            const charKey = (entity.char.name || "").toLowerCase().trim();
+                            const activeSkin = skins.find(s => s.name.toLowerCase() === "normal") ||
+                                               skins.find(s => s.name !== "default") ||
+                                               skins[0];
+                            if (activeSkin) {
+                                skeleton.setSkinByName(activeSkin.name);
+                                skeleton.setSlotsToSetupPose();
+                            }
+                        } else if (skins.length === 1) {
+                            skeleton.setSkinByName(skins[0].name);
+                            skeleton.setSlotsToSetupPose();
+                        }
+                    }
+
+                    // 2. Discover available animations safely
                     let animNames = [];
-                    if (player.skeleton && player.skeleton.data && player.skeleton.data.animations) {
-                        animNames = player.skeleton.data.animations.map(a => a.name);
+                    if (skeletonData && skeletonData.animations) {
+                        animNames = skeletonData.animations.map(a => a.name);
                     } else if (player.animationState && player.animationState.data && player.animationState.data.skeletonData) {
                         animNames = player.animationState.data.skeletonData.animations.map(a => a.name);
                     }
                     entity.availableAnims = animNames;
 
-                    // 2. Select initial idle animation
+                    // 3. Play default idle animation
                     let defaultAnim = animNames.find(a => a === "Idle_1") || 
                                       animNames.find(a => a.toLowerCase().includes("idle")) || 
                                       animNames[0];
@@ -276,29 +300,42 @@ class ChibiPlayground {
                         } catch (e) {}
                     }
 
-                    // 3. Apply default skeleton skin if available (Normal, etc.)
-                    if (player.skeleton && player.skeleton.data) {
-                        const normalSkin = player.skeleton.data.findSkin("Normal");
-                        if (normalSkin) {
-                            player.skeleton.setSkinByName("Normal");
-                            player.skeleton.setSlotsToSetupPose();
-                        }
-                    }
-
-                    this.update2DTransform(entity);
+                    // 4. Lock Viewport Framing (2:1 proportion)
+                    setTimeout(() => {
+                        this.lockHeightViewport(player, defaultAnim);
+                        this.update2DTransform(entity);
+                    }, 50);
                 },
                 errorPlayer: (player, reason) => {
                     console.warn(`Spine load error for ${entity.char.name}:`, reason);
-                    // Fallback avatar image if spine fails
                     slot.innerHTML = `
                         <img src="${entity.char.avatar || 'assets/placeholder.png'}" 
-                             style="width:130px; height:130px; border-radius:50%; object-fit:cover; margin-top:40px; box-shadow:0 8px 24px rgba(0,0,0,0.5);">
+                             style="width:130px; height:130px; border-radius:50%; object-fit:cover; margin-top:50px; box-shadow:0 8px 24px rgba(0,0,0,0.5);">
                     `;
                 }
             });
         } catch (e) {
             console.error("Error loading 2.5D chibi spine:", e);
         }
+    }
+
+    lockHeightViewport(player, animationName) {
+        try {
+            const bounds = player.currentViewport;
+            if (!bounds || !(bounds.width > 0) || !(bounds.height > 0)) return;
+
+            const cfg = player.config.viewport;
+            const width = bounds.height / 1.75;
+            cfg.x = bounds.x + bounds.width / 2 - width / 2;
+            cfg.y = bounds.y;
+            cfg.width = width;
+            cfg.height = bounds.height;
+            cfg.padLeft = 0;
+            cfg.padRight = 0;
+            cfg.padTop = "18%";
+            cfg.padBottom = "28%";
+            player.setViewport(animationName);
+        } catch (e) {}
     }
 
     bindEntityEvents(entity) {
@@ -387,11 +424,11 @@ class ChibiPlayground {
         entity.y += (targetY - entity.y) * smoothFactor;
 
         const horizon = (this.ch || arenaRect.height) * this.HORIZON_RATIO;
-        const floorMinY = horizon + 30;
+        const floorMinY = horizon + 40;
         const floorMaxY = (this.ch || arenaRect.height) - 60;
         
-        entity.groundY = Math.max(floorMinY, Math.min(floorMaxY, entity.y + 130));
-        entity.elevationZ = Math.max(0, entity.groundY - (entity.y + 130) + 35);
+        entity.groundY = Math.max(floorMinY, Math.min(floorMaxY, entity.y + 180));
+        entity.elevationZ = Math.max(0, entity.groundY - (entity.y + 180) + 35);
 
         const maxTilt = 28;
         entity.targetTilt = Math.max(-maxTilt, Math.min(maxTilt, entity.mouseVelocityX * 0.03));
@@ -436,15 +473,14 @@ class ChibiPlayground {
         entity.vx = (Math.random() - 0.5) * 120;
         entity.wobble = 0.25;
 
-        // Try touch animation
         const touchAnim = (entity.availableAnims || []).find(a => a.toLowerCase().includes("touch") || a.toLowerCase().includes("tickle"));
         if (touchAnim) {
             this.setEntityAnimation(entity, touchAnim, false);
         }
 
         const pokeReplies = ["Eeek!", "Hehe!", "Pat pat~", "Chuu~", "Trickcal 2.5D! ⭐", "Poke! ❤️"];
-        this.showPokeBubble(entity.x + 110, entity.y - 10, pokeReplies[Math.floor(Math.random() * pokeReplies.length)]);
-        this.createParticleFx(entity.x + 110, entity.y + 60, "❤️");
+        this.showPokeBubble(entity.x + 110, entity.y + 20, pokeReplies[Math.floor(Math.random() * pokeReplies.length)]);
+        this.createParticleFx(entity.x + 110, entity.y + 80, "❤️");
     }
 
     getRandomDragAnimation(entity) {
@@ -465,7 +501,6 @@ class ChibiPlayground {
         try {
             entity.player.setAnimation(animName, loop);
         } catch (e) {
-            // Safe fallback
             if (entity.availableAnims && entity.availableAnims.length > 0) {
                 try {
                     entity.player.setAnimation(entity.availableAnims[0], loop);
@@ -483,8 +518,8 @@ class ChibiPlayground {
         entity.skinIndex = (entity.skinIndex + 1) % entity.availableSkins.length;
         entity.skin = entity.availableSkins[entity.skinIndex];
         this.loadEntitySpine(entity);
-        this.showPokeBubble(entity.x + 110, entity.y - 10, `Skin: ${entity.skin.label || 'Skin ' + (entity.skinIndex + 1)}!`);
-        this.createParticleFx(entity.x + 110, entity.y + 50, "✨");
+        this.showPokeBubble(entity.x + 110, entity.y + 20, `Skin: ${entity.skin.label || 'Skin ' + (entity.skinIndex + 1)}!`);
+        this.createParticleFx(entity.x + 110, entity.y + 80, "✨");
     }
 
     removeEntity(entity) {
@@ -528,7 +563,7 @@ class ChibiPlayground {
         this.entities.forEach((e, idx) => {
             e.x = startX + idx * spacing;
             e.groundY = floorY;
-            e.y = floorY - 120;
+            e.y = floorY - 180;
             e.elevationZ = 0;
             e.vx = 0;
             e.vy = 0;
@@ -562,7 +597,7 @@ class ChibiPlayground {
         const cw = this.cw || this.arena.clientWidth || 900;
         const ch = this.ch || this.arena.clientHeight || 600;
         const horizon = ch * this.HORIZON_RATIO;
-        const floorMinY = horizon + 30;
+        const floorMinY = horizon + 40;
         const floorMaxY = ch - 60;
 
         this.entities.forEach(e => {
@@ -591,12 +626,12 @@ class ChibiPlayground {
                 e.x = minX;
                 e.vx = -e.vx * this.physics.bounciness;
                 e.wobble = 0.2;
-                this.createBounceParticle(e.x + 30, e.y + 130);
+                this.createBounceParticle(e.x + 30, e.y + 180);
             } else if (e.x > maxX) {
                 e.x = maxX;
                 e.vx = -e.vx * this.physics.bounciness;
                 e.wobble = 0.2;
-                this.createBounceParticle(e.x + 180, e.y + 130);
+                this.createBounceParticle(e.x + 180, e.y + 180);
             }
 
             if (e.y < 20) {
@@ -605,16 +640,16 @@ class ChibiPlayground {
             }
 
             const targetGroundY = Math.max(floorMinY, Math.min(floorMaxY, e.groundY));
-            const feetY = e.y + 140;
+            const feetY = e.y + 190;
 
             if (feetY >= targetGroundY) {
                 const impactSpeed = e.vy;
-                e.y = targetGroundY - 140;
+                e.y = targetGroundY - 190;
 
                 if (impactSpeed > 160) {
                     e.vy = -impactSpeed * this.physics.bounciness;
-                    e.scaleY = 0.78;
-                    e.scaleX = 1.22;
+                    e.scaleY = 0.82;
+                    e.scaleX = 1.18;
                     e.wobble = 0.22;
                     this.createBounceParticle(e.x + 110, targetGroundY + 10);
                 } else {
@@ -638,10 +673,10 @@ class ChibiPlayground {
         if (!entity.el) return;
         const ch = this.ch || this.arena.clientHeight || 600;
         const horizon = ch * this.HORIZON_RATIO;
-        const floorMinY = horizon + 30;
+        const floorMinY = horizon + 40;
         const floorMaxY = ch - 60;
 
-        const depthNormalized = Math.max(0, Math.min(1, (entity.y + 140 - floorMinY) / (floorMaxY - floorMinY)));
+        const depthNormalized = Math.max(0, Math.min(1, (entity.y + 190 - floorMinY) / (floorMaxY - floorMinY)));
         entity.depthScale = this.minDepthScale + depthNormalized * (this.maxDepthScale - this.minDepthScale);
 
         const rot = entity.isDragging ? entity.targetTilt : entity.tiltAngle;
@@ -651,7 +686,7 @@ class ChibiPlayground {
         entity.el.style.transform = `translate3d(${entity.x.toFixed(1)}px, ${entity.y.toFixed(1)}px, 0) rotate(${rot.toFixed(1)}deg) scale(${finalScaleX.toFixed(3)}, ${finalScaleY.toFixed(3)})`;
 
         if (entity.shadowEl) {
-            const shadowElevation = Math.max(0, entity.groundY - (entity.y + 140));
+            const shadowElevation = Math.max(0, entity.groundY - (entity.y + 190));
             const shadowScale = Math.max(0.3, (1 - shadowElevation * 0.003)) * entity.depthScale;
             const shadowOpacity = Math.max(0.15, (0.65 - shadowElevation * 0.003));
             entity.shadowEl.style.transform = `translateX(-50%) scale(${shadowScale.toFixed(2)})`;
@@ -660,7 +695,7 @@ class ChibiPlayground {
     }
 
     depthSortEntities() {
-        this.entities.sort((a, b) => (a.y + 140) - (b.y + 140));
+        this.entities.sort((a, b) => (a.y + 190) - (b.y + 190));
         this.entities.forEach((e, idx) => {
             if (e.el && !e.isDragging) {
                 e.el.style.zIndex = 10 + idx;
