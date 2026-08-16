@@ -247,18 +247,22 @@
     color: var(--primary);
 }
 
-/* Quick Controls on Chibi */
+/* Quick Controls on Chibi - positioned INSIDE entity bounds to avoid overflow clipping */
 .chibi-mini-controls {
     position: absolute;
-    top: -40px;
-    left: 50%;
-    transform: translateX(-50%);
+    top: 6px;
+    right: 6px;
+    left: auto;
+    transform: none;
     display: none;
+    flex-direction: row;
     gap: 4px;
     z-index: 25;
+    pointer-events: auto;
 }
 
-.chibi-entity:hover .chibi-mini-controls {
+/* JS controls visibility via .is-visible class to avoid overflow:hidden hover loss */
+.chibi-mini-controls.is-visible {
     display: flex;
 }
 

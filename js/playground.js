@@ -339,6 +339,7 @@ class ChibiPlayground {
         const hitbox = entity.el.querySelector(".chibi-grab-hitbox");
         const btnDelete = entity.el.querySelector(".btn-mini-delete");
         const btnSkin = entity.el.querySelector(".btn-mini-skin");
+        const miniControls = entity.el.querySelector(".chibi-mini-controls");
 
         if (btnDelete) {
             btnDelete.addEventListener("click", (e) => {
@@ -361,6 +362,27 @@ class ChibiPlayground {
                 e.stopPropagation();
                 this.startDragging(entity, e);
             });
+        }
+
+        // JS hover tracking with delay so mouse can move to mini controls without flicker
+        // (CSS :hover fails because miniControls at top:-40px was outside overflow:hidden arena)
+        let _hideTimer = null;
+        const showControls = () => {
+            clearTimeout(_hideTimer);
+            if (miniControls) miniControls.classList.add("is-visible");
+        };
+        const hideControls = () => {
+            clearTimeout(_hideTimer);
+            _hideTimer = setTimeout(() => {
+                if (miniControls) miniControls.classList.remove("is-visible");
+            }, 120);
+        };
+
+        entity.el.addEventListener("mouseenter", showControls);
+        entity.el.addEventListener("mouseleave", hideControls);
+        if (miniControls) {
+            miniControls.addEventListener("mouseenter", showControls);
+            miniControls.addEventListener("mouseleave", hideControls);
         }
     }
 
@@ -443,9 +465,10 @@ class ChibiPlayground {
         entity.pointerId = null;
         entity.el.classList.remove("is-dragging");
 
+        // Increase threshold: anything < 18px is a tap/click, not a drag
         const dragDist = Math.hypot(entity.lastMouseX - entity.dragStartX, entity.lastMouseY - entity.dragStartY);
 
-        if (dragDist < 8) {
+        if (dragDist < 18) {
             this.handlePoke(entity);
         } else {
             entity.state = "falling";
@@ -459,9 +482,10 @@ class ChibiPlayground {
     }
 
     handlePoke(entity) {
-        entity.vz = -280;
-        entity.vx = (Math.random() - 0.5) * 120;
-        entity.wobble = 0.25;
+        entity.vz = -260;
+        entity.vx = (Math.random() - 0.5) * 100;
+        entity.wobble = 0.28;
+        entity.state = "poking";
 
         // Trigger interactive animation on click (Touch / Tickle / Attack / Move)
         const anims = entity.availableAnims || [];
@@ -470,16 +494,21 @@ class ChibiPlayground {
             return low.includes("touch") || low.includes("tickle") || low.includes("pat") || low.includes("attack") || low.includes("move");
         });
 
-        if (interactiveAnims.length > 0) {
-            const nextAnim = interactiveAnims[Math.floor(Math.random() * interactiveAnims.length)];
+        // Fallback: any animation that isn't idle (if no touch/attack anims found)
+        const fallbackAnims = anims.filter(a => !a.toLowerCase().includes("idle"));
+
+        const pool = interactiveAnims.length > 0 ? interactiveAnims : fallbackAnims;
+        if (pool.length > 0) {
+            const nextAnim = pool[Math.floor(Math.random() * pool.length)];
             this.setEntityAnimation(entity, nextAnim, false);
-            // Return to idle after animation completes
+            // Always return to idle after ~1.5s, regardless of state
             setTimeout(() => {
-                if (!entity.isDragging && entity.state === "idle") {
+                if (!entity.isDragging) {
                     const idleAnim = anims.find(a => a === "Idle_1") || anims.find(a => a.toLowerCase().includes("idle")) || anims[0];
                     if (idleAnim) this.setEntityAnimation(entity, idleAnim, true);
+                    entity.state = "idle";
                 }
-            }, 1200);
+            }, 1500);
         }
     }
 
