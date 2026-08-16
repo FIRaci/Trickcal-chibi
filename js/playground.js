@@ -37,7 +37,7 @@ class ChibiPlayground {
             throwMultiplier: 1.15
         };
 
-        this.currentTheme = "bakery";
+        this.currentTheme = "white";
         this.lastFrameTime = performance.now();
         this.ambientTime = 0;
         
@@ -157,7 +157,7 @@ class ChibiPlayground {
 
         const el = document.createElement("div");
         el.id = entityId;
-        el.className = "chibi-entity chibi-25d";
+        el.className = "chibi-entity";
         el.style.left = `0px`;
         el.style.top = `0px`;
 
@@ -717,6 +717,13 @@ class ChibiPlayground {
         ctx.clearRect(0, 0, cw, ch);
 
         switch (this.currentTheme) {
+            case "white":
+            default:
+                this.draw25DWhite(ctx, cw, ch, horizon);
+                break;
+            case "bakery":
+                this.draw25DBakery(ctx, cw, ch, horizon);
+                break;
             case "forest":
                 this.draw25DForest(ctx, cw, ch, horizon);
                 break;
@@ -726,11 +733,63 @@ class ChibiPlayground {
             case "dorm":
                 this.draw25DDorm(ctx, cw, ch, horizon);
                 break;
-            case "bakery":
-            default:
-                this.draw25DBakery(ctx, cw, ch, horizon);
-                break;
         }
+    }
+
+    draw25DWhite(ctx, cw, ch, horizon) {
+        // Clean white wall
+        const wallGrad = ctx.createLinearGradient(0, 0, 0, horizon);
+        wallGrad.addColorStop(0, "#f8f9fc");
+        wallGrad.addColorStop(0.8, "#eef0f5");
+        wallGrad.addColorStop(1, "#e4e7ef");
+        ctx.fillStyle = wallGrad;
+        ctx.fillRect(0, 0, cw, horizon);
+
+        // Subtle skirting board line at horizon
+        ctx.fillStyle = "rgba(200, 205, 220, 0.9)";
+        ctx.fillRect(0, horizon - 3, cw, 5);
+        ctx.fillStyle = "rgba(170, 176, 200, 0.55)";
+        ctx.fillRect(0, horizon + 2, cw, 2);
+
+        // Bright white floor
+        const floorGrad = ctx.createLinearGradient(0, horizon, 0, ch);
+        floorGrad.addColorStop(0, "#f0f2f8");
+        floorGrad.addColorStop(0.4, "#e8eaf2");
+        floorGrad.addColorStop(1, "#dde0ec");
+        ctx.fillStyle = floorGrad;
+        ctx.fillRect(0, horizon, cw, ch - horizon);
+
+        // Soft shadow beneath chibi feet (horizon crease)
+        const creaseShadow = ctx.createLinearGradient(0, horizon, 0, horizon + 55);
+        creaseShadow.addColorStop(0, "rgba(140, 150, 185, 0.25)");
+        creaseShadow.addColorStop(1, "rgba(140, 150, 185, 0)");
+        ctx.fillStyle = creaseShadow;
+        ctx.fillRect(0, horizon, cw, 55);
+
+        // Perspective grid lines on floor (very light)
+        const centerX = cw / 2;
+        ctx.strokeStyle = "rgba(180, 185, 210, 0.40)";
+        ctx.lineWidth = 1;
+        for (let i = -6; i <= 18; i++) {
+            const topX = centerX + (i - 6) * 30;
+            const botX = centerX + (i - 6) * 100;
+            ctx.beginPath();
+            ctx.moveTo(topX, horizon);
+            ctx.lineTo(botX, ch);
+            ctx.stroke();
+        }
+
+        // Horizontal depth lines on floor
+        const depthSteps = [horizon + 20, horizon + 50, horizon + 90, horizon + 140, horizon + 200, horizon + 270, horizon + 360];
+        ctx.strokeStyle = "rgba(180, 185, 210, 0.30)";
+        depthSteps.forEach(dy => {
+            if (dy < ch) {
+                ctx.beginPath();
+                ctx.moveTo(0, dy);
+                ctx.lineTo(cw, dy);
+                ctx.stroke();
+            }
+        });
     }
 
     draw25DBakery(ctx, cw, ch, horizon) {
