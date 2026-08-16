@@ -13,11 +13,11 @@
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🧁</text></svg>">
     
     <!-- Spine 4.1 Player Styles -->
-    <link rel="stylesheet" href="css/spine-player.css?v=4">
+    <link rel="stylesheet" href="css/spine-player.css?v=5">
     
     <!-- App Design System & Styles -->
-    <link rel="stylesheet" href="css/style.css?v=4">
-    <link rel="stylesheet" href="css/playground.css?v=4">
+    <link rel="stylesheet" href="css/style.css?v=5">
+    <link rel="stylesheet" href="css/playground.css?v=5">
     
     <!-- Lucide Icons -->
     <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
@@ -194,73 +194,112 @@
         </section>
 
 
-        <!-- ══════════════ TAB 3: MOUSE-DRAG PLAYGROUND ══════════════ -->
+        <!-- ══════════════ TAB 3: CHIBI 2.5D PLAYGROUND ══════════════ -->
         <section class="tab-content" id="tab-playground">
             <div class="playground-wrapper">
                 
-                <!-- HUD Controls Toolbar -->
-                <div class="playground-hud">
-                    <div class="hud-group">
-                        <button class="hud-btn btn-spawn" id="btn-open-spawner">
-                            <i data-lucide="plus-circle"></i>
-                            <span>Add Chibi</span>
+                <!-- Top HUD Bar -->
+                <div class="pg-top-bar">
+                    <div class="pg-search-wrap">
+                        <i data-lucide="search" size="14"></i>
+                        <input type="text" id="pg-search-input" placeholder="Search & switch active Chibi (Butter, Erpin...)" autocomplete="off">
+                        <div class="pg-search-results" id="pg-search-results"></div>
+                    </div>
+
+                    <div class="pg-status-badge">
+                        <span class="pg-badge" id="pg-badge-name">Butter</span>
+                        <span class="pg-badge" id="pg-badge-skin" style="color:var(--primary);">Normal</span>
+                        <span class="pg-badge" id="pg-badge-state" style="color:#10b981;">Idle_1 (Standing)</span>
+                        <span class="pg-badge" id="pg-badge-comp-count" style="color:#f59e0b;">Chibis: 0/32</span>
+                    </div>
+
+                    <div class="pg-action-group">
+                        <button class="pg-btn pg-btn-primary" id="btn-open-spawner">
+                            <i data-lucide="user-plus" size="13"></i>
+                            <span>Summon Chibi (+)</span>
                         </button>
-                        <button class="hud-btn" id="btn-scatter-chibis" title="Toss everyone into the air!">
-                            <i data-lucide="zap"></i>
+                        <button class="pg-btn" id="btn-scatter-chibis" title="Toss everyone!">
+                            <i data-lucide="zap" size="13"></i>
                             <span>Toss All</span>
                         </button>
-                        <button class="hud-btn" id="btn-reset-positions" title="Stand in line">
-                            <i data-lucide="align-horizontal-distribute-center"></i>
+                        <button class="pg-btn" id="btn-reset-positions" title="Line up in the room">
+                            <i data-lucide="align-horizontal-distribute-center" size="13"></i>
                             <span>Line Up</span>
                         </button>
-                        <button class="hud-btn" id="btn-clear-arena" title="Clear all Chibis">
-                            <i data-lucide="trash-2"></i>
+                        <button class="pg-btn" id="btn-clear-arena" title="Clear all Chibis">
+                            <i data-lucide="trash-2" size="13"></i>
                         </button>
                     </div>
+                </div>
 
-                    <!-- Environment Themes -->
-                    <div class="hud-group">
-                        <span style="font-size:0.78rem; font-weight:700; color:rgba(0,0,0,0.5); margin-right:4px;">ROOM:</span>
-                        <button class="hud-btn active" data-bg="white">☁️ White</button>
-                        <button class="hud-btn" data-bg="bakery">🧁 Bakery</button>
-                        <button class="hud-btn" data-bg="forest">🍃 Forest</button>
-                        <button class="hud-btn" data-bg="celestial">🌌 Starry</button>
-                        <button class="hud-btn" data-bg="dorm">🛋️ Dorm</button>
+                <!-- 2.5D Sci-Fi White Room Canvas Viewport -->
+                <div class="pg-viewport-container" id="pg-viewport">
+                    <!-- 2D Background Canvas for Pristine White Room, Perspective Grid & Shadows -->
+                    <canvas id="pg-bg-canvas"></canvas>
+
+                    <!-- Hint banner -->
+                    <div class="pg-hint">
+                        💡 <strong>Hold Left-Click</strong> to Drag & Throw · <strong>Click Chibi</strong> to Poke/Attack/Switch · <strong>WASD</strong> to Move · <strong>Space</strong> to Stop
                     </div>
                 </div>
 
-                <!-- 2.5D Pseudo-3D Sandbox Arena -->
-                <div class="sandbox-arena" id="sandbox-arena">
-                    <!-- 2.5D Perspective Canvas Layer -->
-                    <canvas id="sandbox-25d-canvas"></canvas>
-
-                    <!-- Dynamic Chibi Entities will be injected here with 2.5D Depth -->
+                <!-- Bottom Controls Bar -->
+                <div class="pg-bottom-bar">
+                    <div class="pg-bottom-section">
+                        <label class="pg-lbl">SKIN / COSTUME:</label>
+                        <select class="pg-select" id="pg-skin-sel" style="min-width:140px;"></select>
+                    </div>
+                    <div class="pg-bottom-section" style="flex:1;">
+                        <label class="pg-lbl">ANIMATION:</label>
+                        <div class="pg-anim-buttons" id="pg-anim-buttons">
+                            <!-- Populated dynamically -->
+                        </div>
+                    </div>
+                    <div class="pg-bottom-section">
+                        <label class="pg-lbl">SPEED:</label>
+                        <div class="pg-slider-wrap">
+                            <input type="range" class="pg-slider" id="pg-speed-sl" min="0.5" max="2.0" step="0.1" value="1.0">
+                            <span class="pg-speed-text" id="pg-speed-lbl">x1.0</span>
+                        </div>
+                    </div>
                 </div>
 
-                <!-- Interaction Guide Banner -->
-                <div class="playground-guide-banner">
-                    <span class="guide-icon">🎮</span>
-                    <span><strong class="guide-highlight">Hold Left-Click</strong> to Grab & Drag Chibi · <strong class="guide-highlight">Release to Throw</strong> with Momentum · <strong class="guide-highlight">Click</strong> to Poke/Tickle! ⭐</span>
-                </div>
             </div>
         </section>
 
     </main>
 
-    <!-- ── Spawner Modal ── -->
+    <!-- ── Spawner / Companion Selection Modal ── -->
     <div class="spawner-modal" id="spawner-modal">
         <div class="spawner-dialog">
             <div class="spawner-header">
-                <h3><i data-lucide="sparkles" style="color:var(--primary);"></i> Summon Chibi into Playground</h3>
+                <h3><i data-lucide="sparkles" style="color:var(--primary);"></i> Summon Chibi into Room</h3>
                 <button class="btn-mini" id="btn-close-spawner"><i data-lucide="x"></i></button>
             </div>
             <div class="spawner-body">
-                <div class="search-input-wrapper">
-                    <i data-lucide="search" class="search-icon"></i>
-                    <input type="text" id="spawner-search" class="search-input" placeholder="Search character to summon...">
+                <div class="spawner-filter-row">
+                    <div class="search-input-wrapper" style="flex:1; min-width:200px;">
+                        <i data-lucide="search" class="search-icon"></i>
+                        <input type="text" id="spawner-search" class="search-input" placeholder="Search Chibi by name, role, element...">
+                    </div>
+                    <div class="filter-group" id="spawner-rarity-filters">
+                        <button class="filter-btn active" data-spawner-filter="ALL">All</button>
+                        <button class="filter-btn r-ssr" data-spawner-filter="SSR">SSR</button>
+                        <button class="filter-btn r-sr" data-spawner-filter="SR">SR</button>
+                        <button class="filter-btn r-r" data-spawner-filter="R">R</button>
+                    </div>
                 </div>
                 <div class="spawner-grid" id="spawner-grid">
                     <!-- Cards populated dynamically -->
+                </div>
+            </div>
+            <div class="spawner-footer">
+                <div style="font-size:0.82rem; font-weight:700; color:#64748b;">
+                    In Room: <span id="spawner-count-text" style="color:var(--primary);">0 / 32</span> Chibis
+                </div>
+                <div style="display:flex; gap:8px;">
+                    <button class="pg-btn" id="spawner-btn-random"><i data-lucide="shuffle" size="13"></i> Summon Random</button>
+                    <button class="pg-btn" id="spawner-btn-dismiss-all" style="color:#ef4444;"><i data-lucide="trash-2" size="13"></i> Clear Room</button>
                 </div>
             </div>
         </div>
@@ -271,14 +310,14 @@
 
     <!-- ── Scripts ── -->
     <!-- Spine 4.1 Player Runtime -->
-    <script src="js/spine-player.js?v=4"></script>
+    <script src="js/spine-player.js?v=5"></script>
     
     <!-- Indexed Characters Data -->
-    <script src="js/characters_data.js?v=4"></script>
+    <script src="js/characters_data.js?v=5"></script>
     
     <!-- Core Modules -->
-    <script src="js/viewer.js?v=4"></script>
-    <script src="js/playground.js?v=4"></script>
-    <script src="js/app.js?v=4"></script>
+    <script src="js/viewer.js?v=5"></script>
+    <script src="js/playground.js?v=5"></script>
+    <script src="js/app.js?v=5"></script>
 </body>
 </html>
