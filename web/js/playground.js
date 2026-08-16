@@ -539,14 +539,18 @@ class ChibiPlayground {
             this.animButtonsContainer.innerHTML = "";
             const anims = entity.availableAnims || ["Idle_1", "Touch_Idle", "Attack", "Move"];
             
-            // Priority order of buttons
-            const priority = ["Idle_1", "Touch_Idle", "Tickle_Idle", "Pat_Idle", "Attack", "Move", "Die"];
-            const sortedAnims = [...new Set([...priority.filter(a => anims.includes(a)), ...anims])].slice(0, 10);
+            // Priority ordering for cleaner UX, but listing 100% of all animations
+            const priority = ["Idle_1", "Touch_Idle", "Tickle_Idle", "Tickle_Idle_1", "Tickle_Idle_2", "Pat_Idle", "Move", "Character_Ball_Move", "Attack", "Die"];
+            const sortedAnims = [...new Set([
+                ...priority.filter(a => anims.includes(a)), 
+                ...anims.sort((a, b) => a.localeCompare(b))
+            ])];
 
             sortedAnims.forEach(anim => {
                 const btn = document.createElement("button");
                 btn.className = `pg-anim-btn ${anim === entity.currentAnim ? 'active' : ''}`;
                 btn.textContent = anim;
+                btn.title = `Play ${anim}`;
                 btn.addEventListener("click", () => {
                     this.animButtonsContainer.querySelectorAll(".pg-anim-btn").forEach(b => b.classList.remove("active"));
                     btn.classList.add("active");
