@@ -18,7 +18,9 @@ class SpineViewer {
             "meluna": "Normal",
             "butter": "Normal",
             "chloe": "Normal",
-            "vivi": "Normal"
+            "vivi": "Normal",
+            "alice": "Normal",
+            "asana": "Normal"
         };
 
         this.initUIElements();
@@ -94,7 +96,7 @@ class SpineViewer {
             return url;
         }
         if (url.startsWith("http://") || url.startsWith("https://")) {
-            return `/proxy?url=${encodeURIComponent(url)}`;
+            return `/proxy?url=${url}`;
         }
         return url;
     }
@@ -184,10 +186,10 @@ class SpineViewer {
                     padLeft: "5%",
                     padRight: "5%"
                 },
-                successPlayer: (player) => {
+                success: (player) => {
                     this.onPlayerReady(player);
                 },
-                errorPlayer: (player, reason) => {
+                error: (player, reason) => {
                     console.error("Spine Player Error:", reason);
                     if (this.statusText) {
                         this.statusText.textContent = `Failed to load: ${reason}`;

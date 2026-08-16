@@ -1,11 +1,12 @@
 /**
  * Trickcal Chibi Go! 2.5D High-Performance Physics Playground & Drag Sandbox
+ * - Clean, authentic gameplay without emoji / speech bubble spam
  * - Proper Spine 4.1 Skin Resolution (auto-selects non-default skin like 'Normal')
+ * - Interactive animation triggers on Click (Touch / Attack / Tickle) and Drag
  * - LockHeightViewport framing for crisp 2:1 Chibi proportions
  * - Offscreen Canvas Buffer for locked 60/120 FPS rendering
  * - Natural Floor Spawning Bounds (room middle-to-bottom)
  * - Frame-Rate Independent Exponential Smoothing (Lerp) for dragging
- * - Elastic Wobble Damping on grab, throw, and bounce
  */
 
 class ChibiPlayground {
@@ -129,7 +130,7 @@ class ChibiPlayground {
             return url;
         }
         if (url.startsWith("http://") || url.startsWith("https://")) {
-            return `/proxy?url=${encodeURIComponent(url)}`;
+            return `/proxy?url=${url}`;
         }
         return url;
     }
@@ -141,7 +142,7 @@ class ChibiPlayground {
         const ch = this.ch || this.arena.clientHeight || 600;
         const horizon = ch * this.HORIZON_RATIO;
         
-        // Spawn naturally on the playable floor (middle to bottom)
+        // Spawn on the playable floor (middle to bottom)
         const floorMinY = horizon + 70;
         const floorMaxY = ch - 80;
 
@@ -226,9 +227,6 @@ class ChibiPlayground {
         this.bindEntityEvents(entity);
         await this.loadEntitySpine(entity);
 
-        this.createParticleFx(floorX + 110, floorY, "✨");
-        this.showPokeBubble(floorX + 110, floorY - 50, `${char.name}!`);
-
         return entity;
     }
 
@@ -258,15 +256,14 @@ class ChibiPlayground {
                     padLeft: "5%",
                     padRight: "5%"
                 },
-                successPlayer: (player) => {
+                success: (player) => {
                     const skeleton = player.skeleton;
                     const skeletonData = skeleton ? skeleton.data : null;
 
-                    // 1. CRITICAL: Select valid non-default skin (e.g. Normal) so body & clothes render!
+                    // 1. CRITICAL: Select valid non-default skin (Normal) so body & clothes render!
                     if (skeleton && skeletonData) {
                         const skins = skeletonData.skins || [];
                         if (skins.length > 1) {
-                            const charKey = (entity.char.name || "").toLowerCase().trim();
                             const activeSkin = skins.find(s => s.name.toLowerCase() === "normal") ||
                                                skins.find(s => s.name !== "default") ||
                                                skins[0];
@@ -306,7 +303,7 @@ class ChibiPlayground {
                         this.update2DTransform(entity);
                     }, 50);
                 },
-                errorPlayer: (player, reason) => {
+                error: (player, reason) => {
                     console.warn(`Spine load error for ${entity.char.name}:`, reason);
                     slot.innerHTML = `
                         <img src="${entity.char.avatar || 'assets/placeholder.png'}" 
@@ -391,9 +388,6 @@ class ChibiPlayground {
 
         entity.el.classList.add("is-dragging");
         this.setEntityAnimation(entity, this.getRandomDragAnimation(entity), true);
-
-        const emojis = ["❤️", "⭐", "🐾", "🍰", "✨", "💦"];
-        this.createParticleFx(mouseX, mouseY - 30, emojis[Math.floor(Math.random() * emojis.length)]);
     }
 
     onGlobalPointerMove(e) {
@@ -461,10 +455,6 @@ class ChibiPlayground {
             const maxThrow = 1600;
             entity.vx = Math.max(-maxThrow, Math.min(maxThrow, entity.vx));
             entity.vy = Math.max(-maxThrow, Math.min(maxThrow, entity.vy));
-
-            if (Math.abs(entity.vx) > 350 || Math.abs(entity.vy) > 350) {
-                this.showPokeBubble(entity.x + 110, entity.y, "Waaaah~!");
-            }
         }
     }
 
@@ -473,14 +463,24 @@ class ChibiPlayground {
         entity.vx = (Math.random() - 0.5) * 120;
         entity.wobble = 0.25;
 
-        const touchAnim = (entity.availableAnims || []).find(a => a.toLowerCase().includes("touch") || a.toLowerCase().includes("tickle"));
-        if (touchAnim) {
-            this.setEntityAnimation(entity, touchAnim, false);
-        }
+        // Trigger interactive animation on click (Touch / Tickle / Attack / Move)
+        const anims = entity.availableAnims || [];
+        const interactiveAnims = anims.filter(a => {
+            const low = a.toLowerCase();
+            return low.includes("touch") || low.includes("tickle") || low.includes("pat") || low.includes("attack") || low.includes("move");
+        });
 
-        const pokeReplies = ["Eeek!", "Hehe!", "Pat pat~", "Chuu~", "Trickcal 2.5D! ⭐", "Poke! ❤️"];
-        this.showPokeBubble(entity.x + 110, entity.y + 20, pokeReplies[Math.floor(Math.random() * pokeReplies.length)]);
-        this.createParticleFx(entity.x + 110, entity.y + 80, "❤️");
+        if (interactiveAnims.length > 0) {
+            const nextAnim = interactiveAnims[Math.floor(Math.random() * interactiveAnims.length)];
+            this.setEntityAnimation(entity, nextAnim, false);
+            // Return to idle after animation completes
+            setTimeout(() => {
+                if (!entity.isDragging && entity.state === "idle") {
+                    const idleAnim = anims.find(a => a === "Idle_1") || anims.find(a => a.toLowerCase().includes("idle")) || anims[0];
+                    if (idleAnim) this.setEntityAnimation(entity, idleAnim, true);
+                }
+            }, 1200);
+        }
     }
 
     getRandomDragAnimation(entity) {
@@ -496,7 +496,7 @@ class ChibiPlayground {
     }
 
     setEntityAnimation(entity, animName, loop = true) {
-        if (!entity.player) return;
+        if (!entity.player || !animName) return;
         entity.currentAnim = animName;
         try {
             entity.player.setAnimation(animName, loop);
@@ -518,8 +518,7 @@ class ChibiPlayground {
         entity.skinIndex = (entity.skinIndex + 1) % entity.availableSkins.length;
         entity.skin = entity.availableSkins[entity.skinIndex];
         this.loadEntitySpine(entity);
-        this.showPokeBubble(entity.x + 110, entity.y + 20, `Skin: ${entity.skin.label || 'Skin ' + (entity.skinIndex + 1)}!`);
-        this.createParticleFx(entity.x + 110, entity.y + 80, "✨");
+        window.App.showToast(`Switched to ${entity.skin.label || 'Skin ' + (entity.skinIndex + 1)}`);
     }
 
     removeEntity(entity) {
@@ -530,7 +529,6 @@ class ChibiPlayground {
             entity.el.parentNode.removeChild(entity.el);
         }
         this.entities = this.entities.filter(e => e.id !== entity.id);
-        this.createParticleFx(entity.x + 110, entity.y + 100, "💨");
     }
 
     clearAll() {
@@ -548,7 +546,6 @@ class ChibiPlayground {
             e.state = "falling";
             this.setEntityAnimation(e, this.getRandomDragAnimation(e), true);
         });
-        this.createParticleFx((this.cw || 600) / 2, (this.ch || 400) / 2, "💥");
     }
 
     alignAll() {
@@ -626,12 +623,10 @@ class ChibiPlayground {
                 e.x = minX;
                 e.vx = -e.vx * this.physics.bounciness;
                 e.wobble = 0.2;
-                this.createBounceParticle(e.x + 30, e.y + 180);
             } else if (e.x > maxX) {
                 e.x = maxX;
                 e.vx = -e.vx * this.physics.bounciness;
                 e.wobble = 0.2;
-                this.createBounceParticle(e.x + 180, e.y + 180);
             }
 
             if (e.y < 20) {
@@ -651,7 +646,6 @@ class ChibiPlayground {
                     e.scaleY = 0.82;
                     e.scaleX = 1.18;
                     e.wobble = 0.22;
-                    this.createBounceParticle(e.x + 110, targetGroundY + 10);
                 } else {
                     e.vy = 0;
                     e.vx *= this.physics.floorFriction;
@@ -712,10 +706,6 @@ class ChibiPlayground {
         }
 
         this.bgCtx.drawImage(this.offscreenCanvas, 0, 0, this.cw, this.ch);
-
-        if (this.currentTheme === "forest" || this.currentTheme === "celestial") {
-            this.drawDynamicAmbientEffects();
-        }
     }
 
     drawBackgroundToBuffer() {
@@ -942,57 +932,6 @@ class ChibiPlayground {
         });
     }
 
-    drawDynamicAmbientEffects() {
-        const ctx = this.bgCtx;
-        const cw = this.cw;
-        const horizon = this.horizonY;
-
-        if (this.currentTheme === "forest") {
-            for (let f = 0; f < 6; f++) {
-                const fx = (Math.sin(this.ambientTime * 0.6 + f * 1.6) * 0.4 + 0.5) * cw;
-                const fy = horizon - 30 + Math.cos(this.ambientTime * 0.9 + f * 2.1) * 45;
-                ctx.fillStyle = "rgba(6, 214, 160, 0.75)";
-                ctx.beginPath();
-                ctx.arc(fx, fy, 2.5, 0, Math.PI * 2);
-                ctx.fill();
-            }
-        }
-    }
-
-    createParticleFx(x, y, emoji) {
-        if (!this.arena) return;
-        const p = document.createElement("div");
-        p.className = "particle-fx";
-        p.textContent = emoji;
-        p.style.left = `${x}px`;
-        p.style.top = `${y}px`;
-        p.style.setProperty("--dx", `${(Math.random() - 0.5) * 60}px`);
-        p.style.setProperty("--rot", `${(Math.random() - 0.5) * 50}deg`);
-
-        this.arena.appendChild(p);
-        setTimeout(() => {
-            if (p.parentNode) p.parentNode.removeChild(p);
-        }, 850);
-    }
-
-    createBounceParticle(x, y) {
-        this.createParticleFx(x, y, "💥");
-    }
-
-    showPokeBubble(x, y, text) {
-        if (!this.arena) return;
-        const b = document.createElement("div");
-        b.className = "poke-bubble";
-        b.textContent = text;
-        b.style.left = `${x}px`;
-        b.style.top = `${y}px`;
-
-        this.arena.appendChild(b);
-        setTimeout(() => {
-            if (b.parentNode) b.parentNode.removeChild(b);
-        }, 950);
-    }
-
     openSpawner() {
         if (!this.spawnerModal) return;
         this.spawnerModal.classList.add("open");
@@ -1025,7 +964,7 @@ class ChibiPlayground {
             card.addEventListener("click", () => {
                 this.spawnChibi(c);
                 this.closeSpawner();
-                window.App.showToast(`Spawned ${c.name} in 2.5D Playground!`);
+                window.App.showToast(`Spawned ${c.name}`);
             });
             this.spawnerGrid.appendChild(card);
         });
