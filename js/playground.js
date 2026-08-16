@@ -426,12 +426,14 @@ class ChibiPlayground {
                     let defaultAnim = this.findIdleAnimation(entity);
                     entity.currentAnim = defaultAnim;
                     try {
-                        if (player.animationState) {
-                            player.animationState.setAnimation(0, defaultAnim, true);
-                        } else {
-                            player.setAnimation(defaultAnim, true);
-                        }
-                    } catch (e) {}
+                        player.setAnimation(defaultAnim, true);
+                    } catch (e) {
+                        try {
+                            if (player.animationState) {
+                                player.animationState.setAnimation(0, defaultAnim, true);
+                            }
+                        } catch (ex) {}
+                    }
 
                     // 4. Lock Viewport (2:1 proportion)
                     setTimeout(() => {
@@ -711,16 +713,18 @@ class ChibiPlayground {
 
         try {
             entity.currentAnim = chosen;
-            if (entity.player && entity.player.animationState) {
-                entity.player.animationState.setAnimation(0, chosen, false);
-                const idle = this.findIdleAnimation(entity);
-                entity.player.animationState.addAnimation(0, idle, true, 0);
-                if (entity.player.paused) entity.player.play();
-                entity.player.timeScale = this.speedMultiplier;
-            } else {
-                this.setEntityAnimation(entity, chosen, false);
-            }
+            entity.player.setAnimation(chosen, false);
+            entity.player.timeScale = this.speedMultiplier;
+            this.lockHeightViewport(entity.player, chosen);
             this.updateStatusBadge(`${chosen} (Interacting)`, "#ff6b9d");
+
+            setTimeout(() => {
+                if (!entity.isDragging && !entity.isWalking && !entity.isManualAnim) {
+                    const idle = this.findIdleAnimation(entity);
+                    this.setEntityAnimation(entity, idle, true);
+                    this.updateStatusBadge(`${idle} (Standing)`, "#10b981");
+                }
+            }, 1400);
         } catch (e) {
             console.warn("Poke animation error:", e);
         }
@@ -770,17 +774,15 @@ class ChibiPlayground {
         }
 
         try {
-            if (entity.player.animationState) {
-                entity.player.animationState.setAnimation(0, animName, loop);
-                if (entity.player.paused) {
-                    entity.player.play();
-                }
-            } else {
-                entity.player.setAnimation(animName, loop);
-            }
+            entity.player.setAnimation(animName, loop);
             entity.player.timeScale = this.speedMultiplier;
+            this.lockHeightViewport(entity.player, animName);
         } catch (e) {
-            console.warn("setEntityAnimation error:", animName, e);
+            try {
+                if (entity.player.animationState) {
+                    entity.player.animationState.setAnimation(0, animName, loop);
+                }
+            } catch (ex) {}
         }
 
         if (this.activeEntity === entity) {
