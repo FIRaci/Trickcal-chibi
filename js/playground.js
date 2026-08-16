@@ -541,7 +541,7 @@ class ChibiPlayground {
             
             // Priority order of buttons
             const priority = ["Idle_1", "Touch_Idle", "Tickle_Idle", "Pat_Idle", "Attack", "Move", "Die"];
-            const sortedAnims = [...new Set([...priority.filter(a => anims.includes(a)), ...anims])].slice(0, 8);
+            const sortedAnims = [...new Set([...priority.filter(a => anims.includes(a)), ...anims])].slice(0, 10);
 
             sortedAnims.forEach(anim => {
                 const btn = document.createElement("button");
@@ -550,7 +550,7 @@ class ChibiPlayground {
                 btn.addEventListener("click", () => {
                     this.animButtonsContainer.querySelectorAll(".pg-anim-btn").forEach(b => b.classList.remove("active"));
                     btn.classList.add("active");
-                    this.setEntityAnimation(entity, anim, true);
+                    this.setEntityAnimation(entity, anim, true, true);
                     this.updateStatusBadge(`${anim}`, "#ff6b9d");
                 });
                 this.animButtonsContainer.appendChild(btn);
@@ -684,6 +684,7 @@ class ChibiPlayground {
     }
 
     handlePoke(entity) {
+        entity.isManualAnim = false;
         entity.vz = -280;
         entity.vx = (Math.random() - 0.5) * 120;
         entity.wobble = 0.3;
@@ -692,25 +693,33 @@ class ChibiPlayground {
         const anims = entity.availableAnims || [];
         const interactive = anims.filter(a => {
             const low = a.toLowerCase();
-            return low.includes("touch") || low.includes("tickle") || low.includes("attack") || low.includes("pat") || low.includes("move");
+            return low.includes("touch") || low.includes("tickle") || low.includes("attack") || low.includes("pat") || low.includes("smash");
         });
 
-        const chosen = interactive.length > 0 ? interactive[Math.floor(Math.random() * interactive.length)] : (anims[0] || "Idle_1");
-        this.setEntityAnimation(entity, chosen, false);
-        this.updateStatusBadge(`${chosen} (Interacting)`, "#ff6b9d");
+        const fallback = anims.filter(a => !a.toLowerCase().includes("idle_1"));
+        const chosen = interactive.length > 0 ? interactive[Math.floor(Math.random() * interactive.length)] : (fallback[0] || anims[0] || "Idle_1");
 
-        setTimeout(() => {
-            if (!entity.isDragging && !entity.isWalking) {
+        try {
+            entity.currentAnim = chosen;
+            if (entity.player && entity.player.animationState) {
+                entity.player.animationState.setAnimation(0, chosen, false);
                 const idle = this.findIdleAnimation(entity);
-                this.setEntityAnimation(entity, idle, true);
-                this.updateStatusBadge(`${idle} (Standing)`, "#10b981");
+                entity.player.animationState.addAnimation(0, idle, true, 0);
+                if (entity.player.paused) entity.player.play();
+                entity.player.timeScale = this.speedMultiplier;
+            } else {
+                this.setEntityAnimation(entity, chosen, false);
             }
-        }, 1300);
+            this.updateStatusBadge(`${chosen} (Interacting)`, "#ff6b9d");
+        } catch (e) {
+            console.warn("Poke animation error:", e);
+        }
     }
 
     walkActiveEntityTo(targetX, targetY) {
         if (!this.activeEntity || this.activeEntity.isDragging) return;
         const e = this.activeEntity;
+        e.isManualAnim = false;
 
         const horizon = (this.ch || 600) * this.HORIZON_RATIO;
         const floorMinY = horizon + 40;
@@ -742,13 +751,27 @@ class ChibiPlayground {
         return dragAnims.length > 0 ? dragAnims[Math.floor(Math.random() * dragAnims.length)] : this.findIdleAnimation(entity);
     }
 
-    setEntityAnimation(entity, animName, loop = true) {
-        if (!entity.player || !animName) return;
+    setEntityAnimation(entity, animName, loop = true, isManual = false) {
+        if (!entity || !entity.player || !animName) return;
         entity.currentAnim = animName;
+        if (isManual) {
+            entity.isManualAnim = true;
+            entity.isWalking = false;
+        }
+
         try {
-            entity.player.setAnimation(animName, loop);
+            if (entity.player.animationState) {
+                entity.player.animationState.setAnimation(0, animName, loop);
+                if (entity.player.paused) {
+                    entity.player.play();
+                }
+            } else {
+                entity.player.setAnimation(animName, loop);
+            }
             entity.player.timeScale = this.speedMultiplier;
-        } catch (e) {}
+        } catch (e) {
+            console.warn("setEntityAnimation error:", animName, e);
+        }
 
         if (this.activeEntity === entity) {
             const stateBadge = document.getElementById("pg-badge-state");
@@ -1002,7 +1025,7 @@ class ChibiPlayground {
                     e.vy = 0;
                     e.vx *= this.physics.floorFriction;
 
-                    if (e.state !== "idle" && Math.abs(e.vx) < 5) {
+                    if (!e.isManualAnim && e.state !== "idle" && Math.abs(e.vx) < 5) {
                         e.state = "idle";
                         e.vx = 0;
                         const idle = this.findIdleAnimation(e);
