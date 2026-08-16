@@ -422,11 +422,15 @@ class ChibiPlayground {
                     }
                     entity.availableAnims = animNames;
 
-                    // 3. Play default idle animation
+                    // 3. Play default Idle_1 animation
                     let defaultAnim = this.findIdleAnimation(entity);
                     entity.currentAnim = defaultAnim;
                     try {
-                        player.setAnimation(defaultAnim, true);
+                        if (player.animationState) {
+                            player.animationState.setAnimation(0, defaultAnim, true);
+                        } else {
+                            player.setAnimation(defaultAnim, true);
+                        }
                     } catch (e) {}
 
                     // 4. Lock Viewport (2:1 proportion)
@@ -454,6 +458,8 @@ class ChibiPlayground {
     findIdleAnimation(entity) {
         const anims = entity.availableAnims || [];
         return anims.find(a => a === "Idle_1") || 
+               anims.find(a => a.toLowerCase() === "idle_1") || 
+               anims.find(a => a === "Idle") ||
                anims.find(a => a.toLowerCase().includes("idle")) || 
                anims[0] || "Idle_1";
     }
