@@ -2,7 +2,7 @@
  * Trickcal Chibi Go! 2.5D High-Performance Physics Playground & Drag Sandbox
  * - Offscreen Canvas Buffer for locked 60/120 FPS rendering
  * - Frame-Rate Independent Exponential Smoothing (Lerp) for dragging
- * - Elastic Sinusoidal Squash & Stretch Wobble Physics
+ * - Robust Spine 4.1 loader with dynamic animation and skin discovery
  * - 2.5D Perspective Depth Floor, Wall Horizons & Projected Drop Shadows
  * - Full CORS Native Support on GitHub Pages & Local Server
  */
@@ -89,7 +89,7 @@ class ChibiPlayground {
         const resize = () => {
             if (!this.arena || !this.bgCanvas) return;
             const rect = this.arena.getBoundingClientRect();
-            const dpr = Math.min(window.devicePixelRatio || 1, 2); // Cap at 2x for smooth performance
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
             this.cw = rect.width;
             this.ch = rect.height;
 
@@ -120,16 +120,13 @@ class ChibiPlayground {
     resolveAssetUrl(url) {
         if (!url) return "";
         if (url.startsWith("downloads/")) {
-            // Check if running on GitHub Pages subpath
             const basePath = window.location.pathname.replace(/\/index\.html$/, "").replace(/\/$/, "");
             return `${basePath}/${url}`.replace(/\/+/g, "/");
         }
-        // If on GitHub Pages (static), lootandwaifus allows CORS directly!
         const isStaticHost = window.location.hostname.includes("github.io") || window.location.protocol === "file:";
         if (isStaticHost) {
             return url;
         }
-        // If local server with proxy
         if (url.startsWith("http://") || url.startsWith("https://")) {
             return `/proxy?url=${encodeURIComponent(url)}`;
         }
@@ -156,7 +153,7 @@ class ChibiPlayground {
 
         const el = document.createElement("div");
         el.id = entityId;
-        el.className = "chibi-entity 25d-chibi";
+        el.className = "chibi-entity chibi-25d";
         el.style.left = `0px`;
         el.style.top = `0px`;
 
@@ -186,6 +183,7 @@ class ChibiPlayground {
             skin: selectedSkin,
             skinIndex: skins.indexOf(selectedSkin),
             availableSkins: skins,
+            availableAnims: [],
             
             x: floorX,
             y: floorY - 100,
@@ -200,7 +198,6 @@ class ChibiPlayground {
             scaleX: 1,
             scaleY: 1,
             wobble: 0,
-            wobbleSpeed: 0,
             tiltAngle: 0,
             targetTilt: 0,
             
@@ -245,7 +242,6 @@ class ChibiPlayground {
             entity.player = new spine.SpinePlayer(entity.slotId, {
                 skelUrl: skelUrl,
                 atlasUrl: atlasUrl,
-                animation: "Idle_1",
                 premultipliedAlpha: true,
                 backgroundColor: "#00000000",
                 alpha: true,
@@ -260,16 +256,44 @@ class ChibiPlayground {
                     padRight: "5%"
                 },
                 successPlayer: (player) => {
-                    const nameKey = (entity.char.name || "").toLowerCase();
-                    if (window.App && window.App.viewer) {
-                        const override = window.App.viewer.defaultSkinOverrides[nameKey];
-                        if (override && player.skeleton) {
-                            try {
-                                player.skeleton.setSkinByName(override);
-                                player.skeleton.setSlotsToSetupPose();
-                            } catch (e) {}
+                    // 1. Discover available animations safely
+                    let animNames = [];
+                    if (player.skeleton && player.skeleton.data && player.skeleton.data.animations) {
+                        animNames = player.skeleton.data.animations.map(a => a.name);
+                    } else if (player.animationState && player.animationState.data && player.animationState.data.skeletonData) {
+                        animNames = player.animationState.data.skeletonData.animations.map(a => a.name);
+                    }
+                    entity.availableAnims = animNames;
+
+                    // 2. Select initial idle animation
+                    let defaultAnim = animNames.find(a => a === "Idle_1") || 
+                                      animNames.find(a => a.toLowerCase().includes("idle")) || 
+                                      animNames[0];
+                    if (defaultAnim) {
+                        entity.currentAnim = defaultAnim;
+                        try {
+                            player.setAnimation(defaultAnim, true);
+                        } catch (e) {}
+                    }
+
+                    // 3. Apply default skeleton skin if available (Normal, etc.)
+                    if (player.skeleton && player.skeleton.data) {
+                        const normalSkin = player.skeleton.data.findSkin("Normal");
+                        if (normalSkin) {
+                            player.skeleton.setSkinByName("Normal");
+                            player.skeleton.setSlotsToSetupPose();
                         }
                     }
+
+                    this.update2DTransform(entity);
+                },
+                errorPlayer: (player, reason) => {
+                    console.warn(`Spine load error for ${entity.char.name}:`, reason);
+                    // Fallback avatar image if spine fails
+                    slot.innerHTML = `
+                        <img src="${entity.char.avatar || 'assets/placeholder.png'}" 
+                             style="width:130px; height:130px; border-radius:50%; object-fit:cover; margin-top:40px; box-shadow:0 8px 24px rgba(0,0,0,0.5);">
+                    `;
                 }
             });
         } catch (e) {
@@ -326,10 +350,10 @@ class ChibiPlayground {
         entity.lastMouseTime = performance.now();
         entity.mouseVelocityX = 0;
         entity.mouseVelocityY = 0;
-        entity.wobble = 0.2; // Initial squash burst
+        entity.wobble = 0.2;
 
         entity.el.classList.add("is-dragging");
-        this.setEntityAnimation(entity, this.getRandomDragAnimation(), true);
+        this.setEntityAnimation(entity, this.getRandomDragAnimation(entity), true);
 
         const emojis = ["❤️", "⭐", "🐾", "🍰", "✨", "💦"];
         this.createParticleFx(mouseX, mouseY - 30, emojis[Math.floor(Math.random() * emojis.length)]);
@@ -358,7 +382,6 @@ class ChibiPlayground {
         const targetX = mouseX - entity.grabOffsetX;
         const targetY = mouseY - entity.grabOffsetY;
 
-        // Frame-rate independent exponential smoothing (ultra-fluid 120Hz tracking)
         const smoothFactor = 1 - Math.exp(-28 * dt);
         entity.x += (targetX - entity.x) * smoothFactor;
         entity.y += (targetY - entity.y) * smoothFactor;
@@ -411,28 +434,43 @@ class ChibiPlayground {
     handlePoke(entity) {
         entity.vz = -280;
         entity.vx = (Math.random() - 0.5) * 120;
-        entity.wobble = 0.25; // Elastic bounce
-        this.setEntityAnimation(entity, "Touch_Idle", false, () => {
-            this.setEntityAnimation(entity, "Idle_1", true);
-        });
+        entity.wobble = 0.25;
+
+        // Try touch animation
+        const touchAnim = (entity.availableAnims || []).find(a => a.toLowerCase().includes("touch") || a.toLowerCase().includes("tickle"));
+        if (touchAnim) {
+            this.setEntityAnimation(entity, touchAnim, false);
+        }
 
         const pokeReplies = ["Eeek!", "Hehe!", "Pat pat~", "Chuu~", "Trickcal 2.5D! ⭐", "Poke! ❤️"];
         this.showPokeBubble(entity.x + 110, entity.y - 10, pokeReplies[Math.floor(Math.random() * pokeReplies.length)]);
         this.createParticleFx(entity.x + 110, entity.y + 60, "❤️");
     }
 
-    getRandomDragAnimation() {
-        const list = ["Tickle_Idle_1", "Touch_Idle", "Tickle_Idle_2", "Pat_Idle"];
-        return list[Math.floor(Math.random() * list.length)];
+    getRandomDragAnimation(entity) {
+        const anims = entity.availableAnims || [];
+        const dragAnims = anims.filter(a => {
+            const low = a.toLowerCase();
+            return low.includes("tickle") || low.includes("touch") || low.includes("pat") || low.includes("move");
+        });
+        if (dragAnims.length > 0) {
+            return dragAnims[Math.floor(Math.random() * dragAnims.length)];
+        }
+        return entity.currentAnim || "Idle_1";
     }
 
-    setEntityAnimation(entity, animName, loop = true, onComplete = null) {
+    setEntityAnimation(entity, animName, loop = true) {
         if (!entity.player) return;
         entity.currentAnim = animName;
         try {
             entity.player.setAnimation(animName, loop);
         } catch (e) {
-            try { entity.player.setAnimation("Idle_1", true); } catch (ex) {}
+            // Safe fallback
+            if (entity.availableAnims && entity.availableAnims.length > 0) {
+                try {
+                    entity.player.setAnimation(entity.availableAnims[0], loop);
+                } catch (ex) {}
+            }
         }
     }
 
@@ -445,7 +483,7 @@ class ChibiPlayground {
         entity.skinIndex = (entity.skinIndex + 1) % entity.availableSkins.length;
         entity.skin = entity.availableSkins[entity.skinIndex];
         this.loadEntitySpine(entity);
-        this.showPokeBubble(entity.x + 110, entity.y - 10, `Skin: ${entity.skin.label}!`);
+        this.showPokeBubble(entity.x + 110, entity.y - 10, `Skin: ${entity.skin.label || 'Skin ' + (entity.skinIndex + 1)}!`);
         this.createParticleFx(entity.x + 110, entity.y + 50, "✨");
     }
 
@@ -473,7 +511,7 @@ class ChibiPlayground {
             e.vz = -400 - Math.random() * 400;
             e.wobble = 0.3;
             e.state = "falling";
-            this.setEntityAnimation(e, this.getRandomDragAnimation(), true);
+            this.setEntityAnimation(e, this.getRandomDragAnimation(e), true);
         });
         this.createParticleFx((this.cw || 600) / 2, (this.ch || 400) / 2, "💥");
     }
@@ -498,7 +536,8 @@ class ChibiPlayground {
             e.wobble = 0;
             e.tiltAngle = 0;
             e.state = "idle";
-            this.setEntityAnimation(e, "Idle_1", true);
+            const idle = (e.availableAnims || []).find(a => a.toLowerCase().includes("idle")) || e.currentAnim;
+            this.setEntityAnimation(e, idle, true);
             this.update2DTransform(e);
         });
     }
@@ -527,7 +566,6 @@ class ChibiPlayground {
         const floorMaxY = ch - 60;
 
         this.entities.forEach(e => {
-            // Elastic wobble decay
             if (e.wobble > 0.001) {
                 e.wobble *= Math.exp(-8 * dt);
             } else {
@@ -547,7 +585,6 @@ class ChibiPlayground {
             e.scaleX += (1 - e.scaleX) * (dt * 10);
             e.scaleY += (1 - e.scaleY) * (dt * 10);
 
-            // Wall collisions
             const minX = -40;
             const maxX = cw - 180;
             if (e.x < minX) {
@@ -567,7 +604,6 @@ class ChibiPlayground {
                 e.vy = -e.vy * this.physics.bounciness;
             }
 
-            // Floor landing
             const targetGroundY = Math.max(floorMinY, Math.min(floorMaxY, e.groundY));
             const feetY = e.y + 140;
 
@@ -588,7 +624,8 @@ class ChibiPlayground {
                     if (e.state !== "idle" && Math.abs(e.vx) < 5) {
                         e.state = "idle";
                         e.vx = 0;
-                        this.setEntityAnimation(e, "Idle_1", true);
+                        const idle = (e.availableAnims || []).find(a => a.toLowerCase().includes("idle")) || e.currentAnim;
+                        this.setEntityAnimation(e, idle, true);
                     }
                 }
             }
@@ -631,20 +668,16 @@ class ChibiPlayground {
         });
     }
 
-    /* ── High Performance Offscreen Render Buffer ── */
     render25DRoom() {
         if (!this.bgCtx || !this.cw || !this.ch) return;
 
-        // If theme or size changed, redraw into offscreen buffer once
         if (this.needsBgRedraw) {
             this.drawBackgroundToBuffer();
             this.needsBgRedraw = false;
         }
 
-        // Blit buffer to screen in 0.05ms
         this.bgCtx.drawImage(this.offscreenCanvas, 0, 0, this.cw, this.ch);
 
-        // Ambient particles if Forest / Celestial
         if (this.currentTheme === "forest" || this.currentTheme === "celestial") {
             this.drawDynamicAmbientEffects();
         }
